@@ -15,13 +15,28 @@ android {
         applicationId = "io.github.leox1111111.nfcstart"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    // Stały klucz w repozytorium: każdy build (lokalny i z GitHub Actions) ma ten sam podpis,
+    // więc nowe wersje instalują się jako aktualizacja, bez utraty danych.
+    signingConfigs {
+        create("nfcstart") {
+            storeFile = file("nfcstart.keystore")
+            storePassword = "nfcstart"
+            keyAlias = "nfcstart"
+            keyPassword = "nfcstart"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("nfcstart")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("nfcstart")
         }
     }
 
@@ -32,6 +47,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

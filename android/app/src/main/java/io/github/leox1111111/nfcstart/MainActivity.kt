@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         vm.checkConnection()
+        vm.checkUpdate()
     }
 }
 

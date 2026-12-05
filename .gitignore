@@ -20,3 +20,6 @@ android/captures/
 
 # System
 .DS_Store
+
+# Klucz podpisu aplikacji (celowo w repo, patrz android/app/build.gradle.kts)
+!android/app/nfcstart.keystore
