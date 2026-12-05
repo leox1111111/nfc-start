@@ -1,0 +1,104 @@
+package io.github.leox1111111.nfcstart
+
+import io.github.leox1111111.nfcstart.data.AppJson
+import io.github.leox1111111.nfcstart.model.PairingUri
+import io.github.leox1111111.nfcstart.model.Setup
+import io.github.leox1111111.nfcstart.model.SetupList
+import io.github.leox1111111.nfcstart.model.Step
+import io.github.leox1111111.nfcstart.model.TagUri
+import io.github.leox1111111.nfcstart.net.WakeOnLan
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TagUriTest {
+    @Test
+    fun parsesValidUris() {
+        assertEquals("abc123", TagUri.parse("nfcstart://run/abc123"))
+        assertEquals("a-b_c", TagUri.parse("NFCSTART://RUN/a-b_c"))
+        assertEquals("abc", TagUri.parse("nfcstart://run/abc/"))
+        assertEquals("abc", TagUri.parse("  nfcstart://run/abc?x=1 "))
+    }
+
+    @Test
+    fun rejectsInvalidUris() {
+        listOf(
+            null, "", "nfcstart://run/", "nfcstart://run/../x", "nfcstart://run/a b",
+            "nfcstart://pair?h=1", "https://run/abc", "nfcstart://run/" + "a".repeat(65),
+        ).forEach { assertNull("dla $it", TagUri.parse(it)) }
+    }
+
+    @Test
+    fun buildRoundTrip() {
+        val id = Setup.newId()
+        assertEquals(12, id.length)
+        assertEquals(id, TagUri.parse(TagUri.build(id)))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun buildRejectsBadId() {
+        TagUri.build("zły/id")
+    }
+}
+
+class PairingUriTest {
+    @Test
+    fun parsesAgentQrCode() {
+        val c = PairingUri.parse("nfcstart://pair?h=192.168.1.10&p=8765&t=ab_c-1&n=laptop&m=aa%3Abb%3Acc%3Add%3Aee%3Aff")!!
+        assertEquals("192.168.1.10", c.host)
+        assertEquals(8765, c.port)
+        assertEquals("ab_c-1", c.token)
+        assertEquals("laptop", c.name)
+        assertEquals("aa:bb:cc:dd:ee:ff", c.mac)
+        assertEquals("http://192.168.1.10:8765", c.baseUrl)
+        assertTrue(c.isPaired)
+    }
+
+    @Test
+    fun rejectsIncomplete() {
+        assertNull(PairingUri.parse("nfcstart://pair?h=1.2.3.4&p=8765"))
+        assertNull(PairingUri.parse("nfcstart://pair?h=1.2.3.4&p=abc&t=x"))
+        assertNull(PairingUri.parse("nfcstart://run/abc"))
+        assertNull(PairingUri.parse("nfcstart://pair?h=1.2.3.4&p=99999&t=x"))
+    }
+}
+
+class WakeOnLanTest {
+    @Test
+    fun magicPacketLayout() {
+        val p = WakeOnLan.magicPacket("01:23:45:67:89:AB")
+        assertEquals(102, p.size)
+        for (i in 0 until 6) assertEquals(0xFF.toByte(), p[i])
+        assertEquals(0x01.toByte(), p[6])
+        assertEquals(0xAB.toByte(), p[101])
+    }
+
+    @Test
+    fun macValidation() {
+        assertTrue(WakeOnLan.isValidMac("01-23-45-67-89-ab"))
+        assertFalse(WakeOnLan.isValidMac("01:23:45:67:89"))
+        assertFalse(WakeOnLan.isValidMac("zz:23:45:67:89:ab"))
+    }
+
+    @Test
+    fun broadcastAddress() {
+        assertEquals("192.168.1.255", WakeOnLan.subnetBroadcast("192.168.1.20"))
+        assertNull(WakeOnLan.subnetBroadcast("laptop.local"))
+    }
+}
+
+class SetupJsonTest {
+    @Test
+    fun matchesAgentFormat() {
+        val setup = Setup("praca", "Praca", listOf(Step("code.desktop", "VS Code", "", 2.0)))
+        val json = AppJson.encodeToString(SetupList.serializer(), SetupList(setups = listOf(setup)))
+        assertTrue(json.contains("\"app_id\":\"code.desktop\""))
+        assertTrue(json.contains("\"updated_at\""))
+        val agentJson = """{"updated_at": 1.5, "setups": [{"id": "praca", "name": "Praca",
+            "steps": [{"app_id": "code.desktop", "app_name": "", "arg": "", "delay": 0.0}], "extra": 1}]}"""
+        val parsed = AppJson.decodeFromString(SetupList.serializer(), agentJson)
+        assertEquals("code.desktop", parsed.setups[0].steps[0].appId)
+    }
+}
