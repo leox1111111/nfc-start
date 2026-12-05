@@ -17,8 +17,10 @@ if [[ -f "$CFG" ]]; then
 fi
 
 echo "==> Zatrzymuję usługę"
-systemctl --user disable --now nfc-start.service 2>/dev/null || true
+systemctl --user disable --now nfc-start.service nfc-start-update.timer 2>/dev/null || true
 rm -f "$HOME/.config/systemd/user/nfc-start.service"
+rm -f "$HOME/.config/systemd/user/nfc-start-update.service"
+rm -f "$HOME/.config/systemd/user/nfc-start-update.timer"
 systemctl --user daemon-reload || true
 
 pkill -u "$USER" -f "nfc_start session" 2>/dev/null || true

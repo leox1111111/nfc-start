@@ -12,6 +12,7 @@ from logging.handlers import RotatingFileHandler
 from . import __version__, desktop, queue, session
 from .config import Config, heartbeat_path, log_path, queue_path, setups_path, state_dir
 from .setups import SetupStore
+from .updater import installed_commit
 from .uri import parse_run_uri
 
 
@@ -75,21 +76,29 @@ def cmd_pair(args) -> int:
 
 
 def cmd_run(args) -> int:
-    """Lokalny test bez telefonu: wstawia setup do kolejki."""
+    """Lokalny test bez telefonu: wstawia setup do kolejki (run albo stop)."""
     setup_id = parse_run_uri(args.target) or args.target
     setup = SetupStore(setups_path()).get(setup_id)
     if setup is None:
         print(f"Nie ma setupu '{setup_id}'. Zsynchronizuj setupy z telefonu.", file=sys.stderr)
         return 1
-    queue.push(queue_path(), setup, source="cli")
-    print(f"Dodano do kolejki: {setup['name']}")
+    action = getattr(args, "action", "run")
+    queue.push(queue_path(), setup, source="cli", action=action)
+    print(f"Dodano do kolejki ({action}): {setup['name']}")
     return 0
+
+
+def cmd_update(args) -> int:
+    from .updater import update
+
+    return update(force=args.force)
 
 
 def cmd_status(_args) -> int:
     cfg = Config.load()
     print(json.dumps({
         "version": __version__,
+        "commit": installed_commit(),
         "port": cfg.port,
         "paired": bool(cfg.token),
         "graphical_sessions": session.graphical_sessions(),
@@ -128,7 +137,15 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("run", help="uruchom setup lokalnie (id lub nfcstart://run/<id>)")
     p.add_argument("target")
-    p.set_defaults(func=cmd_run)
+    p.set_defaults(func=cmd_run, action="run")
+
+    p = sub.add_parser("stop", help="koniec pracy: zamknij aplikacje setupu")
+    p.add_argument("target")
+    p.set_defaults(func=cmd_run, action="stop")
+
+    p = sub.add_parser("update", help="pobierz najnowszą wersję agenta z GitHuba")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_update)
 
     sub.add_parser("status", help="stan agenta").set_defaults(func=cmd_status)
     sub.add_parser("apps", help="lista aplikacji").set_defaults(func=cmd_apps)

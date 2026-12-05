@@ -19,13 +19,16 @@ PORT="${NFC_START_PORT:-8765}"
 echo "==> Instaluję zależności (apt)"
 sudo apt-get update -q
 sudo apt-get install -y -q python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 python3-aiohttp \
-  python3-qrcode wmctrl libglib2.0-bin
+  python3-qrcode wmctrl libglib2.0-bin git pulseaudio-utils brightnessctl libnotify-bin
 
 echo "==> Kopiuję pliki do $SHARE_DIR"
 mkdir -p "$SHARE_DIR" "$HOME/.local/bin" "$UNIT_DIR" "$(dirname "$AUTOSTART")" "$(dirname "$MENU_ENTRY")"
 rm -rf "$SHARE_DIR/nfc_start"
 cp -r "$SRC_DIR/nfc_start" "$SHARE_DIR/"
 find "$SHARE_DIR" -name '__pycache__' -prune -exec rm -rf {} +
+# Commit instalowanej wersji. Przy instalacji z paczki (bez git) pierwsza
+# automatyczna aktualizacja i tak pobierze najnowszą wersję z GitHuba.
+git -C "$SRC_DIR" rev-parse HEAD > "$SHARE_DIR/installed-commit" 2>/dev/null || echo "paczka" > "$SHARE_DIR/installed-commit"
 
 cat > "$BIN" <<EOF
 #!/bin/sh
@@ -62,8 +65,31 @@ NoNewPrivileges=true
 [Install]
 WantedBy=default.target
 EOF
+echo "==> Automatyczna aktualizacja (3 min po starcie i co 6 h)"
+cat > "$UNIT_DIR/nfc-start-update.service" <<EOF
+[Unit]
+Description=NFC Start - aktualizacja agenta z GitHuba
+
+[Service]
+Type=oneshot
+ExecStart=$BIN update
+EOF
+cat > "$UNIT_DIR/nfc-start-update.timer" <<EOF
+[Unit]
+Description=NFC Start - sprawdzanie aktualizacji
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=6h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
 systemctl --user daemon-reload
 systemctl --user enable nfc-start.service >/dev/null
+systemctl --user enable --now nfc-start-update.timer >/dev/null
 systemctl --user restart nfc-start.service
 
 echo "==> Linger: usługa działa także przed zalogowaniem"
