@@ -7,11 +7,67 @@ import java.security.SecureRandom
 
 @Serializable
 data class Step(
-    @SerialName("app_id") val appId: String,
+    /** "app" albo akcja z [StepKind]. Stare setupy nie mają tego pola – domyślnie "app". */
+    val kind: String = StepKind.APP,
+    @SerialName("app_id") val appId: String = "",
     @SerialName("app_name") val appName: String = "",
     val arg: String = "",
     val delay: Double = 0.0,
-)
+    val shuffle: Boolean = false,
+) {
+    val isApp: Boolean get() = kind == StepKind.APP
+
+    /** Opis do listy setupów. */
+    fun label(): String = when (kind) {
+        StepKind.APP -> appName.ifBlank { appId }
+        StepKind.VOLUME, StepKind.BRIGHTNESS -> "${StepKind.label(kind)} $arg%"
+        StepKind.THEME -> if (arg == "dark") "Motyw ciemny" else "Motyw jasny"
+        StepKind.MUTE, StepKind.UNMUTE -> StepKind.label(kind)
+        else -> "${StepKind.label(kind)}: $arg"
+    }
+}
+
+/** Typy kroków obsługiwane przez agenta 0.2.0+. */
+object StepKind {
+    const val APP = "app"
+    const val OPEN_FOLDER = "open_folder"
+    const val OPEN_FILE = "open_file"
+    const val VOLUME = "volume"
+    const val MUTE = "mute"
+    const val UNMUTE = "unmute"
+    const val BRIGHTNESS = "brightness"
+    const val WALLPAPER = "wallpaper"
+    const val THEME = "theme"
+    const val AUDIO_OUTPUT = "audio_output"
+    const val MUSIC = "music"
+
+    /** Akcje w kolejności wyświetlania w menu "Dodaj akcję". */
+    val ACTIONS = listOf(
+        MUSIC to "Muzyka (Leox Player)",
+        OPEN_FOLDER to "Otwórz folder",
+        OPEN_FILE to "Otwórz plik",
+        VOLUME to "Głośność",
+        MUTE to "Wycisz dźwięk",
+        UNMUTE to "Włącz dźwięk",
+        AUDIO_OUTPUT to "Wyjście audio",
+        BRIGHTNESS to "Jasność ekranu",
+        WALLPAPER to "Tapeta",
+        THEME to "Motyw ciemny/jasny",
+    )
+
+    fun label(kind: String): String = ACTIONS.firstOrNull { it.first == kind }?.second ?: "Aplikacja"
+
+    fun defaultArg(kind: String): String = when (kind) {
+        VOLUME -> "50"
+        BRIGHTNESS -> "70"
+        THEME -> "dark"
+        OPEN_FOLDER -> "~/"
+        else -> ""
+    }
+
+    /** Kroki, które Koniec pracy potrafi zamknąć. */
+    fun closable(kind: String): Boolean = kind == APP || kind == MUSIC
+}
 
 @Serializable
 data class Setup(
@@ -53,7 +109,17 @@ data class AgentStatus(
     @SerialName("helper_running") val helperRunning: Boolean = false,
     val queued: Int = 0,
     val status: String? = null,
+    val features: List<String> = emptyList(),
 )
+
+@Serializable
+data class AudioOutput(val name: String, val description: String = "")
+
+@Serializable
+data class AudioOutputList(val outputs: List<AudioOutput> = emptyList())
+
+@Serializable
+data class MusicInfo(val installed: Boolean = false, val playlists: List<String> = emptyList())
 
 data class Computer(
     val host: String = "",

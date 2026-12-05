@@ -4,6 +4,9 @@ import io.github.leox1111111.nfcstart.data.AppJson
 import io.github.leox1111111.nfcstart.model.AgentStatus
 import io.github.leox1111111.nfcstart.model.AppInfo
 import io.github.leox1111111.nfcstart.model.AppList
+import io.github.leox1111111.nfcstart.model.AudioOutput
+import io.github.leox1111111.nfcstart.model.AudioOutputList
+import io.github.leox1111111.nfcstart.model.MusicInfo
 import io.github.leox1111111.nfcstart.model.Computer
 import io.github.leox1111111.nfcstart.model.Setup
 import io.github.leox1111111.nfcstart.model.SetupList
@@ -68,8 +71,15 @@ class AgentClient(private val computer: Computer, timeoutSeconds: Long = 6) {
         call("PUT", "/setups", AppJson.encodeToString(SetupList.serializer(), SetupList(setups = setups)))
     }
 
-    suspend fun run(setupId: String, setup: Setup?, source: String): AgentStatus {
+    /** action: "run" (uruchom) albo "stop" (koniec pracy). */
+    suspend fun command(action: String, setupId: String, setup: Setup?, source: String): AgentStatus {
         val body = AppJson.encodeToString(RunBody.serializer(), RunBody(source, setup))
-        return AppJson.decodeFromString(AgentStatus.serializer(), call("POST", "/run/$setupId", body))
+        val path = if (action == "stop") "/stop/$setupId" else "/run/$setupId"
+        return AppJson.decodeFromString(AgentStatus.serializer(), call("POST", path, body))
     }
+
+    suspend fun audioOutputs(): List<AudioOutput> =
+        AppJson.decodeFromString(AudioOutputList.serializer(), call("GET", "/audio-outputs")).outputs
+
+    suspend fun music(): MusicInfo = AppJson.decodeFromString(MusicInfo.serializer(), call("GET", "/music/playlists"))
 }

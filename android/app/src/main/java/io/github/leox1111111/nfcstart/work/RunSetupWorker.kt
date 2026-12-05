@@ -34,6 +34,7 @@ class RunSetupWorker(context: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val setupId = inputData.getString(KEY_SETUP_ID) ?: return Result.failure()
         val source = inputData.getString(KEY_SOURCE) ?: "nfc"
+        val action = inputData.getString(KEY_ACTION) ?: ACTION_RUN
         val repo = Repository.get(applicationContext)
         val computer = repo.currentComputer()
         if (!computer.isPaired) {
@@ -53,15 +54,16 @@ class RunSetupWorker(context: Context, params: WorkerParameters) : CoroutineWork
         }
 
         return try {
-            val status = client.run(setupId, setup, source)
-            val where = if (status.loggedIn) "uruchamiam" else "pokażę po zalogowaniu"
-            toast("$name: $where")
+            val status = client.command(action, setupId, setup, source)
+            val what = if (action == ACTION_STOP) "koniec pracy" else "uruchamiam"
+            toast(if (status.loggedIn) "$name: $what" else "$name: $what po zalogowaniu")
             Result.success()
         } catch (e: AgentRejected) {
             toast(
                 when (e.code) {
                     401 -> "NFC Start: zły token – sparuj ponownie"
-                    404 -> "NFC Start: komputer nie zna setupu „$name”"
+                    404 -> if (action == ACTION_STOP) "NFC Start: agent na komputerze wymaga aktualizacji"
+                    else "NFC Start: komputer nie zna setupu „$name”"
                     else -> "NFC Start: ${e.message}"
                 },
             )
@@ -108,20 +110,23 @@ class RunSetupWorker(context: Context, params: WorkerParameters) : CoroutineWork
     companion object {
         private const val KEY_SETUP_ID = "setup_id"
         private const val KEY_SOURCE = "source"
+        private const val KEY_ACTION = "action"
+        const val ACTION_RUN = "run"
+        const val ACTION_STOP = "stop"
         private const val CHANNEL = "sending"
         private const val NOTIFICATION_ID = 1001
         private const val MAX_ATTEMPTS = 10
 
-        fun enqueue(context: Context, setupId: String, source: String) {
+        fun enqueue(context: Context, setupId: String, source: String, action: String = ACTION_RUN) {
             val request = OneTimeWorkRequestBuilder<RunSetupWorker>()
-                .setInputData(workDataOf(KEY_SETUP_ID to setupId, KEY_SOURCE to source))
+                .setInputData(workDataOf(KEY_SETUP_ID to setupId, KEY_SOURCE to source, KEY_ACTION to action))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
             // Kolejne przyłożenie tego samego chipa zastępuje oczekujące polecenie.
             WorkManager.getInstance(context)
-                .enqueueUniqueWork("run-$setupId", ExistingWorkPolicy.REPLACE, request)
+                .enqueueUniqueWork("cmd-$setupId", ExistingWorkPolicy.REPLACE, request)
         }
     }
 }

@@ -92,7 +92,7 @@ class WakeOnLanTest {
 class SetupJsonTest {
     @Test
     fun matchesAgentFormat() {
-        val setup = Setup("praca", "Praca", listOf(Step("code.desktop", "VS Code", "", 2.0)))
+        val setup = Setup("praca", "Praca", listOf(Step(appId = "code.desktop", appName = "VS Code", delay = 2.0)))
         val json = AppJson.encodeToString(SetupList.serializer(), SetupList(setups = listOf(setup)))
         assertTrue(json.contains("\"app_id\":\"code.desktop\""))
         assertTrue(json.contains("\"updated_at\""))
@@ -100,5 +100,39 @@ class SetupJsonTest {
             "steps": [{"app_id": "code.desktop", "app_name": "", "arg": "", "delay": 0.0}], "extra": 1}]}"""
         val parsed = AppJson.decodeFromString(SetupList.serializer(), agentJson)
         assertEquals("code.desktop", parsed.setups[0].steps[0].appId)
+    }
+}
+
+class StepCompatTest {
+    @Test
+    fun oldStepsWithoutKindAreApps() {
+        val old = """{"updated_at": 0, "setups": [{"id": "p", "name": "P",
+            "steps": [{"app_id": "code.desktop", "app_name": "VS Code", "arg": "", "delay": 0.0}]}]}"""
+        val step = AppJson.decodeFromString(SetupList.serializer(), old).setups[0].steps[0]
+        assertEquals("app", step.kind)
+        assertTrue(step.isApp)
+        assertEquals("VS Code", step.label())
+    }
+
+    @Test
+    fun actionLabelsAndJson() {
+        val s = io.github.leox1111111.nfcstart.model.StepKind
+        assertEquals("Głośność 40%", Step(kind = s.VOLUME, arg = "40").label())
+        assertEquals("Motyw ciemny", Step(kind = s.THEME, arg = "dark").label())
+        val json = AppJson.encodeToString(Step.serializer(), Step(kind = s.MUSIC, arg = "Ulubione", shuffle = true))
+        assertTrue(json.contains("\"kind\":\"music\"") && json.contains("\"shuffle\":true"))
+        assertTrue(s.closable(s.MUSIC) && !s.closable(s.VOLUME))
+    }
+}
+
+class UpdateCheckerTest {
+    @Test
+    fun comparesNumerically() {
+        val u = io.github.leox1111111.nfcstart.net.UpdateChecker
+        assertTrue(u.isNewer("v0.2.0", "0.1.0"))
+        assertTrue(u.isNewer("v0.10.0", "0.9.9"))
+        assertFalse(u.isNewer("v0.2.0", "0.2.0"))
+        assertFalse(u.isNewer("v0.1.9", "0.2.0"))
+        assertTrue(u.isNewer("v1.0", "0.99.99"))
     }
 }
