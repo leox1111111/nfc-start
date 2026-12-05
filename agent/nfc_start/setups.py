@@ -1,0 +1,107 @@
+"""Format setupu, walidacja i zapis na dysku."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+APP_ID_RE = re.compile(r"^[A-Za-z0-9._+-]{1,200}\.desktop$")
+MAX_STEPS = 30
+MAX_DELAY = 600
+MAX_ARG = 2048
+MAX_NAME = 100
+MAX_SETUPS = 200
+
+
+class SetupError(ValueError):
+    pass
+
+
+def validate_setup(data: object) -> dict:
+    """Sprawdza i normalizuje jeden setup. Rzuca SetupError."""
+    if not isinstance(data, dict):
+        raise SetupError("setup musi być obiektem")
+    sid = data.get("id")
+    if not isinstance(sid, str) or not ID_RE.match(sid):
+        raise SetupError("nieprawidłowe id setupu")
+    name = data.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name) > MAX_NAME:
+        raise SetupError("nieprawidłowa nazwa setupu")
+    steps_raw = data.get("steps", [])
+    if not isinstance(steps_raw, list) or len(steps_raw) > MAX_STEPS:
+        raise SetupError("nieprawidłowa lista kroków")
+    steps = []
+    for i, step in enumerate(steps_raw):
+        if not isinstance(step, dict):
+            raise SetupError(f"krok {i + 1}: musi być obiektem")
+        app_id = step.get("app_id")
+        if not isinstance(app_id, str) or not APP_ID_RE.match(app_id) or ".." in app_id:
+            raise SetupError(f"krok {i + 1}: nieprawidłowe app_id")
+        arg = step.get("arg") or ""
+        if not isinstance(arg, str) or len(arg) > MAX_ARG or "\n" in arg or "\0" in arg:
+            raise SetupError(f"krok {i + 1}: nieprawidłowy argument")
+        delay = step.get("delay", 0) or 0
+        if isinstance(delay, bool) or not isinstance(delay, (int, float)) or not 0 <= delay <= MAX_DELAY:
+            raise SetupError(f"krok {i + 1}: opóźnienie 0–{MAX_DELAY} s")
+        app_name = step.get("app_name") or ""
+        if not isinstance(app_name, str):
+            app_name = ""
+        steps.append({
+            "app_id": app_id,
+            "app_name": app_name[:MAX_NAME],
+            "arg": arg,
+            "delay": float(delay),
+        })
+    updated = data.get("updated_at", 0)
+    if not isinstance(updated, (int, float)) or isinstance(updated, bool):
+        updated = 0
+    return {"id": sid, "name": name.strip(), "steps": steps, "updated_at": updated}
+
+
+def validate_setups(data: object) -> list[dict]:
+    if isinstance(data, dict):
+        data = data.get("setups")
+    if not isinstance(data, list) or len(data) > MAX_SETUPS:
+        raise SetupError("oczekiwano listy setupów")
+    result = [validate_setup(s) for s in data]
+    ids = [s["id"] for s in result]
+    if len(ids) != len(set(ids)):
+        raise SetupError("powtórzone id setupu")
+    return result
+
+
+class SetupStore:
+    def __init__(self, path: Path):
+        self.path = path
+
+    def load(self) -> dict:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            setups = validate_setups(data.get("setups", []))
+            return {"updated_at": data.get("updated_at", 0), "setups": setups}
+        except (FileNotFoundError, json.JSONDecodeError, SetupError, AttributeError):
+            return {"updated_at": 0, "setups": []}
+
+    def save(self, setups: list[dict]) -> dict:
+        doc = {"updated_at": time.time(), "setups": setups}
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        tmp.replace(self.path)
+        return doc
+
+    def get(self, setup_id: str) -> dict | None:
+        for s in self.load()["setups"]:
+            if s["id"] == setup_id:
+                return s
+        return None
+
+    def upsert(self, setup: dict) -> None:
+        setups = [s for s in self.load()["setups"] if s["id"] != setup["id"]]
+        setups.append(setup)
+        self.save(setups)
