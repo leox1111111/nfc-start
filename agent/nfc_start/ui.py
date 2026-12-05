@@ -12,6 +12,7 @@ import logging
 import os
 import shutil
 import subprocess
+import sys
 
 import gi
 
@@ -19,8 +20,10 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-from . import launcher, queue, session  # noqa: E402
+from . import actions, closer, queue, session  # noqa: E402
 from .config import Config, heartbeat_path, queue_path  # noqa: E402
+from .setups import describe_step  # noqa: E402
+from .updater import installed_commit  # noqa: E402
 
 log = logging.getLogger("nfc_start.ui")
 APP_ID = "io.github.leox1111111.NfcStart"
@@ -83,8 +86,14 @@ def _keep_above(title: str) -> None:
 class ConfigWindow(Gtk.ApplicationWindow):
     """Ekran konfiguracji: nazwa setupu, lista aplikacji, odliczanie, postęp."""
 
-    def __init__(self, app: Gtk.Application, setup: dict, countdown: int, on_done):
+    def __init__(self, app: Gtk.Application, setup: dict, countdown: int, on_done, action: str = "run"):
         super().__init__(application=app)
+        self.action = action
+        self.stop_mode = action == "stop"
+        if self.stop_mode:
+            # Zamykamy tylko to, co da się zamknąć (aplikacje i muzykę), w odwrotnej kolejności.
+            setup = {**setup, "steps": [s for s in reversed(setup.get("steps", []))
+                                        if s.get("kind", "app") in ("app", "music")]}
         self.setup = setup
         self.remaining = countdown
         self.on_done = on_done
@@ -93,7 +102,7 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self.step_index = 0
         self.errors = 0
         self.closed = False
-        self.win_title = f"NFC Start: {setup['name']}"
+        self.win_title = f"NFC Start: {'koniec ' if self.stop_mode else ''}{setup['name']}"
         self.set_title(self.win_title)
         self.set_default_size(480, -1)
         self.set_resizable(False)
@@ -106,7 +115,7 @@ class ConfigWindow(Gtk.ApplicationWindow):
         box.set_margin_end(28)
         self.set_child(box)
 
-        tag = Gtk.Label(label="// NFC_START :: SETUP")
+        tag = Gtk.Label(label="// NFC_START :: KONIEC PRACY" if self.stop_mode else "// NFC_START :: SETUP")
         tag.add_css_class("nfc-tag")
         box.append(tag)
 
@@ -118,7 +127,7 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self.count_label.add_css_class("nfc-count")
         box.append(self.count_label)
 
-        self.info_label = Gtk.Label(label="> uruchomię po kolei:")
+        self.info_label = Gtk.Label(label="> zamknę:" if self.stop_mode else "> uruchomię po kolei:")
         self.info_label.set_xalign(0)
         self.info_label.add_css_class("nfc-info")
         box.append(self.info_label)
@@ -126,12 +135,10 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self.step_labels: list[Gtk.Label] = []
         steps = setup.get("steps", [])
         if not steps:
-            box.append(Gtk.Label(label="(setup nie ma kroków)"))
+            box.append(Gtk.Label(label="(nic do zamknięcia)" if self.stop_mode else "(setup nie ma kroków)"))
         for i, step in enumerate(steps, start=1):
-            text = f"[{i:02d}] {step.get('app_name') or step['app_id']}"
-            if step.get("arg"):
-                text += f"  –  {step['arg']}"
-            if step.get("delay"):
+            text = f"[{i:02d}] {describe_step(step)}"
+            if step.get("delay") and not self.stop_mode:
                 text += f"  (po {step['delay']:g} s)"
             lbl = Gtk.Label(label=text)
             lbl.set_xalign(0)
@@ -149,7 +156,7 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self.cancel_btn = Gtk.Button(label="ANULUJ")
         self.cancel_btn.add_css_class("nfc-btn")
         self.cancel_btn.connect("clicked", self._on_cancel)
-        self.run_btn = Gtk.Button(label="URUCHOM TERAZ")
+        self.run_btn = Gtk.Button(label="ZAMKNIJ TERAZ" if self.stop_mode else "URUCHOM TERAZ")
         self.run_btn.add_css_class("nfc-btn")
         self.run_btn.add_css_class("nfc-primary")
         self.run_btn.connect("clicked", lambda *_: self._start())
@@ -222,9 +229,9 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self._stop_timer()
         self.run_btn.set_sensitive(False)
         self.cancel_btn.set_label("ZAMKNIJ")
-        self.count_label.set_label("START")
-        self.info_label.set_label("> uruchamiam:")
-        log.info("Uruchamiam setup '%s'", self.setup["name"])
+        self.count_label.set_label("STOP" if self.stop_mode else "START")
+        self.info_label.set_label("> zamykam:" if self.stop_mode else "> uruchamiam:")
+        log.info("%s setup '%s'", "Zamykam" if self.stop_mode else "Uruchamiam", self.setup["name"])
         self._next_step()
 
     def _next_step(self) -> bool:
@@ -241,20 +248,23 @@ class ConfigWindow(Gtk.ApplicationWindow):
         step = steps[self.step_index]
         delay = float(step.get("delay") or 0)
         self.progress.set_text(f"Krok {self.step_index + 1} z {len(steps)}")
-        if delay > 0 and not step.get("_waited"):
+        if delay > 0 and not self.stop_mode and not step.get("_waited"):
             step["_waited"] = True
             self.step_labels[self.step_index].set_label(
                 self.step_labels[self.step_index].get_label() + "  :: czekam…")
             GLib.timeout_add(int(delay * 1000), self._next_step)
             return False
-        ok, msg = launcher.launch(step["app_id"], step.get("arg", ""))
+        if self.stop_mode:
+            ok, msg = closer.close_step(step) or (True, "pominięto")
+        else:
+            ok, msg = actions.run_step(step)
         label = self.step_labels[self.step_index]
         base = label.get_label().removesuffix("  :: czekam…")
-        label.set_label(f"{base}  :: {'OK' if ok else 'BŁĄD: ' + msg}")
+        label.set_label(f"{base}  :: {('OK' if not self.stop_mode else msg.upper()) if ok else 'BŁĄD: ' + msg}")
         label.add_css_class("nfc-ok" if ok else "nfc-err")
         if not ok:
             self.errors += 1
-            log.warning("Krok %s (%s) nieudany: %s", self.step_index + 1, step["app_id"], msg)
+            log.warning("Krok %s (%s) nieudany: %s", self.step_index + 1, describe_step(step), msg)
         self.step_index += 1
         self.progress.set_fraction(self.step_index / total)
         GLib.timeout_add(400, self._next_step)
@@ -294,17 +304,30 @@ class SessionApp(Gtk.Application):
             self.pending = queue.pop_all(queue_path(), ttl_seconds=cfg.queue_ttl_hours * 3600)
         if self.pending and not session.session_locked(os.environ.get("XDG_SESSION_ID")):
             item = self.pending.pop(0)
-            self._show(item["setup"])
+            self._show(item["setup"], item.get("action", "run"))
+            return True
+        if not self.pending and _code_changed():
+            log.info("Nowa wersja agenta – restart procesu sesji")
+            os.execv(sys.executable, [sys.executable, "-m", "nfc_start", "session"])
         return True
 
-    def _show(self, setup: dict) -> None:
+    def _show(self, setup: dict, action: str = "run") -> None:
         cfg = Config.load()
 
         def done():
             self.window = None
 
-        self.window = ConfigWindow(self, setup, max(cfg.countdown_seconds, 1), done)
+        self.window = ConfigWindow(self, setup, max(cfg.countdown_seconds, 1), done, action)
         self.window.show_and_count()
+
+
+_START_COMMIT = installed_commit()
+
+
+def _code_changed() -> bool:
+    """Po `nfc-start update` zmienia się zapisany commit – proces sesji startuje od nowa."""
+    current = installed_commit()
+    return bool(current) and current != _START_COMMIT
 
 
 def run_session() -> int:
