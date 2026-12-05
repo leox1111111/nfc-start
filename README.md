@@ -106,6 +106,6 @@ cd agent && pip install aiohttp qrcode pytest ruff && ruff check . && pytest -q
 cd android && ./gradlew testDebugUnitTest assembleDebug
 ```
 
-Wydanie: `git tag v0.1.1 && git push origin v0.1.1` – GitHub Actions zbuduje APK i utworzy Release.
+Wydanie: podnieś `versionName` (i `versionCode`) w `android/app/build.gradle.kts` i wypchnij na `main` – GitHub Actions zbuduje APK i sam utworzy tag `v<wersja>` z Release. Działa też ręczny tag: `git tag v0.1.1 && git push origin v0.1.1`.
 
 Protokół: [docs/protokol.md](docs/protokol.md).
