@@ -25,24 +25,45 @@ from .config import Config, heartbeat_path, queue_path  # noqa: E402
 log = logging.getLogger("nfc_start.ui")
 APP_ID = "io.github.leox1111111.NfcStart"
 
-CSS = b"""
-.nfc-title { font-size: 22pt; font-weight: 700; }
-.nfc-count { font-size: 40pt; font-weight: 800; }
-.nfc-step { padding: 4px 0; }
-.nfc-ok { color: #2e7d32; }
-.nfc-err { color: #c62828; }
+CSS = """
+/* Styl cyberpunk: ciemne tło, neonowy cyjan, magenta i żółty, czcionka monospace. */
+window.nfc-window, window.nfc-window > * {
+  background-color: #0a0a12;
+  color: #e0f7ff;
+  font-family: "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", monospace;
+}
+window.nfc-window { border: 2px solid #00f0ff; }
+.nfc-tag { color: #ff2bd6; font-size: 9pt; letter-spacing: 3px; }
+.nfc-title { font-size: 22pt; font-weight: 800; color: #00f0ff; letter-spacing: 2px; }
+.nfc-count { font-size: 44pt; font-weight: 800; color: #fcee0a; }
+.nfc-info { color: #ff2bd6; }
+.nfc-step { padding: 4px 8px; border-left: 3px solid #1f2a44; }
+.nfc-ok { color: #39ff14; border-left-color: #39ff14; }
+.nfc-err { color: #ff3864; border-left-color: #ff3864; }
+progressbar trough { background-color: #1a1a2e; min-height: 8px; border-radius: 0; }
+progressbar progress { background-color: #00f0ff; min-height: 8px; border-radius: 0; }
+progressbar text { color: #7a8bb0; font-size: 9pt; }
+button.nfc-btn {
+  background: transparent; background-image: none; box-shadow: none;
+  border: 1px solid #ff2bd6; border-radius: 0; color: #ff2bd6;
+  padding: 6px 16px; font-weight: 700; letter-spacing: 1px;
+}
+button.nfc-btn:hover { background-color: #2a0a24; }
+button.nfc-btn.nfc-primary { border-color: #00f0ff; color: #0a0a12; background-color: #00f0ff; }
+button.nfc-btn.nfc-primary:hover { background-color: #5ff6ff; }
+button.nfc-btn:disabled { border-color: #333a55; color: #333a55; background-color: transparent; }
 """
 
 
 def _install_css() -> None:
     provider = Gtk.CssProvider()
     if hasattr(provider, "load_from_string"):  # GTK >= 4.12
-        provider.load_from_string(CSS.decode())
+        provider.load_from_string(CSS)
     else:
         try:
-            provider.load_from_data(CSS)
+            provider.load_from_data(CSS.encode())
         except TypeError:
-            provider.load_from_data(CSS, -1)
+            provider.load_from_data(CSS.encode(), -1)
     display = Gdk.Display.get_default()
     if display:
         Gtk.StyleContext.add_provider_for_display(
@@ -76,6 +97,7 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self.set_title(self.win_title)
         self.set_default_size(480, -1)
         self.set_resizable(False)
+        self.add_css_class("nfc-window")
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         box.set_margin_top(24)
@@ -84,7 +106,11 @@ class ConfigWindow(Gtk.ApplicationWindow):
         box.set_margin_end(28)
         self.set_child(box)
 
-        title = Gtk.Label(label=setup["name"])
+        tag = Gtk.Label(label="// NFC_START :: SETUP")
+        tag.add_css_class("nfc-tag")
+        box.append(tag)
+
+        title = Gtk.Label(label=setup["name"].upper())
         title.add_css_class("nfc-title")
         box.append(title)
 
@@ -92,8 +118,9 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self.count_label.add_css_class("nfc-count")
         box.append(self.count_label)
 
-        self.info_label = Gtk.Label(label="Uruchomię po kolei:")
+        self.info_label = Gtk.Label(label="> uruchomię po kolei:")
         self.info_label.set_xalign(0)
+        self.info_label.add_css_class("nfc-info")
         box.append(self.info_label)
 
         self.step_labels: list[Gtk.Label] = []
@@ -101,7 +128,7 @@ class ConfigWindow(Gtk.ApplicationWindow):
         if not steps:
             box.append(Gtk.Label(label="(setup nie ma kroków)"))
         for i, step in enumerate(steps, start=1):
-            text = f"{i}. {step.get('app_name') or step['app_id']}"
+            text = f"[{i:02d}] {step.get('app_name') or step['app_id']}"
             if step.get("arg"):
                 text += f"  –  {step['arg']}"
             if step.get("delay"):
@@ -119,10 +146,12 @@ class ConfigWindow(Gtk.ApplicationWindow):
         box.append(self.progress)
 
         buttons = Gtk.Box(spacing=12, halign=Gtk.Align.END)
-        self.cancel_btn = Gtk.Button(label="Anuluj")
+        self.cancel_btn = Gtk.Button(label="ANULUJ")
+        self.cancel_btn.add_css_class("nfc-btn")
         self.cancel_btn.connect("clicked", self._on_cancel)
-        self.run_btn = Gtk.Button(label="Uruchom teraz")
-        self.run_btn.add_css_class("suggested-action")
+        self.run_btn = Gtk.Button(label="URUCHOM TERAZ")
+        self.run_btn.add_css_class("nfc-btn")
+        self.run_btn.add_css_class("nfc-primary")
         self.run_btn.connect("clicked", lambda *_: self._start())
         buttons.append(self.cancel_btn)
         buttons.append(self.run_btn)
@@ -140,7 +169,7 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self.timer_id = GLib.timeout_add_seconds(1, self._tick)
 
     def _update_count(self) -> None:
-        self.count_label.set_label(f"{self.remaining} s")
+        self.count_label.set_label(f"T-{self.remaining:02d}")
         self.progress.set_text(f"Start za {self.remaining} s")
 
     def _tick(self) -> bool:
@@ -192,9 +221,9 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self.running = True
         self._stop_timer()
         self.run_btn.set_sensitive(False)
-        self.cancel_btn.set_label("Zamknij")
-        self.count_label.set_label("Start")
-        self.info_label.set_label("Uruchamiam:")
+        self.cancel_btn.set_label("ZAMKNIJ")
+        self.count_label.set_label("START")
+        self.info_label.set_label("> uruchamiam:")
         log.info("Uruchamiam setup '%s'", self.setup["name"])
         self._next_step()
 
@@ -206,7 +235,7 @@ class ConfigWindow(Gtk.ApplicationWindow):
         if self.step_index >= len(steps):
             self.progress.set_fraction(1.0)
             self.progress.set_text("Gotowe" if not self.errors else f"Gotowe, błędy: {self.errors}")
-            self.count_label.set_label("Gotowe")
+            self.count_label.set_label("GOTOWE")
             GLib.timeout_add_seconds(3 if not self.errors else 8, self._auto_close)
             return False
         step = steps[self.step_index]
@@ -215,13 +244,13 @@ class ConfigWindow(Gtk.ApplicationWindow):
         if delay > 0 and not step.get("_waited"):
             step["_waited"] = True
             self.step_labels[self.step_index].set_label(
-                self.step_labels[self.step_index].get_label() + "  – czekam…")
+                self.step_labels[self.step_index].get_label() + "  :: czekam…")
             GLib.timeout_add(int(delay * 1000), self._next_step)
             return False
         ok, msg = launcher.launch(step["app_id"], step.get("arg", ""))
         label = self.step_labels[self.step_index]
-        base = label.get_label().removesuffix("  – czekam…")
-        label.set_label(f"{base}  – {'OK' if ok else 'błąd: ' + msg}")
+        base = label.get_label().removesuffix("  :: czekam…")
+        label.set_label(f"{base}  :: {'OK' if ok else 'BŁĄD: ' + msg}")
         label.add_css_class("nfc-ok" if ok else "nfc-err")
         if not ok:
             self.errors += 1
@@ -287,6 +316,7 @@ def run_session() -> int:
 class PairWindow(Gtk.ApplicationWindow):
     def __init__(self, app: Gtk.Application, payload: str, summary: str):
         super().__init__(application=app, title="NFC Start: parowanie")
+        self.add_css_class("nfc-window")
         import qrcode
 
         qr = qrcode.QRCode(border=4, error_correction=qrcode.constants.ERROR_CORRECT_M)
@@ -298,7 +328,9 @@ class PairWindow(Gtk.ApplicationWindow):
         for side in ("top", "bottom", "start", "end"):
             getattr(box, f"set_margin_{side}")(20)
         self.set_child(box)
-        box.append(Gtk.Label(label="Zeskanuj kod w aplikacji NFC Start (zakładka Komputer)"))
+        head = Gtk.Label(label="// PAROWANIE :: zeskanuj kod w aplikacji (zakładka Komputer)")
+        head.add_css_class("nfc-info")
+        box.append(head)
         area = Gtk.DrawingArea()
         area.set_content_width(360)
         area.set_content_height(360)
@@ -307,7 +339,8 @@ class PairWindow(Gtk.ApplicationWindow):
         info = Gtk.Label(label=summary)
         info.set_selectable(True)
         box.append(info)
-        close = Gtk.Button(label="Zamknij")
+        close = Gtk.Button(label="ZAMKNIJ")
+        close.add_css_class("nfc-btn")
         close.connect("clicked", lambda *_: self.close())
         box.append(close)
 
@@ -326,5 +359,9 @@ class PairWindow(Gtk.ApplicationWindow):
 
 def show_pair_window(payload: str, summary: str) -> int:
     app = Gtk.Application(application_id=APP_ID + ".Pair")
-    app.connect("activate", lambda a: PairWindow(a, payload, summary).present())
+    def activate(a):
+        _install_css()
+        PairWindow(a, payload, summary).present()
+
+    app.connect("activate", activate)
     return app.run([])

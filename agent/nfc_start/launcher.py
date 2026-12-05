@@ -22,7 +22,10 @@ def launch(app_id: str, arg: str = "") -> tuple[bool, str]:
     except (ImportError, ValueError):
         return _launch_gtk_launch(app_id, arg)
 
-    info = Gio.DesktopAppInfo.new(app_id)
+    try:
+        info = Gio.DesktopAppInfo.new(app_id)
+    except TypeError:  # PyGObject: "constructor returned NULL" dla nieistniejącego id
+        info = None
     if info is None:
         return False, "nie znaleziono aplikacji"
     try:
