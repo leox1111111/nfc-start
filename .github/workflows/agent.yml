@@ -2,12 +2,8 @@ name: Agent
 
 on:
   push:
-    paths:
-      - "agent/**"
-      - ".github/workflows/agent.yml"
+    branches: ["**"]
   pull_request:
-    paths:
-      - "agent/**"
   workflow_dispatch:
 
 jobs:
