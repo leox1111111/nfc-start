@@ -25,7 +25,7 @@ cd nfc-start/agent && ./install.sh
 
 Skrypt:
 
-- instaluje pakiety: `python3-gi`, `gir1.2-gtk-4.0`, `python3-aiohttp`, `python3-qrcode`, `wmctrl`,
+- instaluje pakiety: `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-4.0`, `python3-aiohttp`, `python3-qrcode`, `wmctrl`,
 - kopiuje agenta do `~/.local/share/nfc-start` i tworzy polecenie `~/.local/bin/nfc-start`,
 - tworzy usługę `systemctl --user` `nfc-start.service` (serwer na porcie 8765),
 - włącza `loginctl enable-linger`, żeby usługa działała także przed zalogowaniem,

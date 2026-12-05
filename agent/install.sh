@@ -18,7 +18,7 @@ PORT="${NFC_START_PORT:-8765}"
 
 echo "==> Instaluję zależności (apt)"
 sudo apt-get update -q
-sudo apt-get install -y -q python3 python3-gi gir1.2-gtk-4.0 python3-aiohttp \
+sudo apt-get install -y -q python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 python3-aiohttp \
   python3-qrcode wmctrl libglib2.0-bin
 
 echo "==> Kopiuję pliki do $SHARE_DIR"

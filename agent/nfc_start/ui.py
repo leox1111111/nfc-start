@@ -346,14 +346,17 @@ class PairWindow(Gtk.ApplicationWindow):
 
     def _draw(self, _area, cr, width, height) -> None:
         n = len(self.matrix)
-        cell = min(width, height) / n
+        side = min(width, height)
+        cell = side / n
+        ox, oy = (width - side) / 2, (height - side) / 2
         cr.set_source_rgb(1, 1, 1)
-        cr.paint()
+        cr.rectangle(ox, oy, side, side)
+        cr.fill()
         cr.set_source_rgb(0, 0, 0)
         for y, row in enumerate(self.matrix):
             for x, val in enumerate(row):
                 if val:
-                    cr.rectangle(x * cell, y * cell, cell + 0.5, cell + 0.5)
+                    cr.rectangle(ox + x * cell, oy + y * cell, cell + 0.5, cell + 0.5)
         cr.fill()
 
 
