@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import io.github.leox1111111.nfcstart.BuildConfig
 import io.github.leox1111111.nfcstart.Connection
 import io.github.leox1111111.nfcstart.MainViewModel
 import io.github.leox1111111.nfcstart.Neon
@@ -87,6 +88,17 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
                     is Connection.Error -> Text(c.message, style = MaterialTheme.typography.bodyMedium)
                     else -> {}
                 }
+                (connection as? Connection.Ok)?.status?.let { st ->
+                    Text("Agent v${st.version}", style = MaterialTheme.typography.bodySmall)
+                    if ("actions" !in st.features) {
+                        Text(
+                            "Stary agent: akcje i Koniec pracy nie zadziałają. Zainstaluj go ponownie " +
+                                "(install.sh) – od wersji 0.2.0 aktualizuje się sam.",
+                            color = Neon.Yellow,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             }
         }
 
@@ -105,6 +117,10 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
 
         OutlinedButton(onClick = { manual = true }, modifier = Modifier.fillMaxWidth()) {
             Text("Wklej kod parowania ręcznie")
+        }
+
+        OutlinedButton(onClick = { vm.checkUpdate(manual = true) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Sprawdź aktualizację aplikacji (v${BuildConfig.VERSION_NAME})")
         }
 
         if (computer.isPaired) {

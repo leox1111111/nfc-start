@@ -35,6 +35,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -54,6 +57,8 @@ import io.github.leox1111111.nfcstart.Neon
 import io.github.leox1111111.nfcstart.model.AppInfo
 import io.github.leox1111111.nfcstart.model.Setup
 import io.github.leox1111111.nfcstart.model.Step
+import io.github.leox1111111.nfcstart.model.StepKind
+import kotlin.math.roundToInt
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.util.concurrent.atomic.AtomicLong
@@ -63,17 +68,123 @@ private val keyCounter = AtomicLong()
 /** Krok w edytorze: stały klucz do przeciągania + pola tekstowe. */
 private class EditableStep(step: Step) {
     val key: Long = keyCounter.incrementAndGet()
+    val kind = step.kind
     val appId = step.appId
     val appName = step.appName
     var arg by mutableStateOf(step.arg)
     var delay by mutableStateOf(if (step.delay == 0.0) "" else formatDelay(step.delay))
+    var shuffle by mutableStateOf(step.shuffle)
+
+    val title: String get() = if (kind == StepKind.APP) appName.ifBlank { appId } else StepKind.label(kind)
 
     fun toStep(): Step = Step(
+        kind = kind,
         appId = appId,
         appName = appName,
         arg = arg.trim(),
         delay = (delay.replace(',', '.').toDoubleOrNull() ?: 0.0).coerceIn(0.0, 600.0),
+        shuffle = kind == StepKind.MUSIC && shuffle,
     )
+}
+
+/** Krok wymaga wartości, której brak zablokowałby zapis na komputerze. */
+private fun EditableStep.missingValue(): Boolean = when (kind) {
+    StepKind.OPEN_FOLDER, StepKind.OPEN_FILE, StepKind.WALLPAPER, StepKind.AUDIO_OUTPUT, StepKind.MUSIC ->
+        arg.isBlank()
+    else -> false
+}
+
+@Composable
+private fun DelayField(step: EditableStep, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = step.delay,
+        onValueChange = { v -> step.delay = v.filter { it.isDigit() || it == '.' || it == ',' }.take(5) },
+        label = { Text("Czekaj s") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = modifier.width(100.dp),
+    )
+}
+
+@Composable
+private fun StepBody(step: EditableStep, onPick: () -> Unit) {
+    when (step.kind) {
+        StepKind.APP -> Row {
+            OutlinedTextField(
+                value = step.arg,
+                onValueChange = { step.arg = it.replace("\n", "").take(2048) },
+                label = { Text("Argument (np. adres strony)") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            DelayField(step)
+        }
+        StepKind.OPEN_FOLDER, StepKind.OPEN_FILE, StepKind.WALLPAPER -> Row {
+            OutlinedTextField(
+                value = step.arg,
+                onValueChange = { step.arg = it.replace("\n", "").take(2048) },
+                label = {
+                    Text(
+                        when (step.kind) {
+                            StepKind.OPEN_FOLDER -> "Folder, np. ~/Projekty"
+                            StepKind.WALLPAPER -> "Obraz, np. ~/Obrazy/tlo.jpg"
+                            else -> "Plik, np. ~/Dokumenty/plan.pdf"
+                        },
+                    )
+                },
+                isError = step.arg.isBlank(),
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(8.dp))
+            DelayField(step)
+        }
+        StepKind.VOLUME, StepKind.BRIGHTNESS -> Row(verticalAlignment = Alignment.CenterVertically) {
+            val value = step.arg.toIntOrNull()?.coerceIn(0, 100) ?: 50
+            Slider(
+                value = value.toFloat(),
+                onValueChange = { step.arg = it.roundToInt().toString() },
+                valueRange = 0f..100f,
+                modifier = Modifier.weight(1f),
+            )
+            Text("$value%", modifier = Modifier.width(52.dp), color = Neon.Yellow)
+            DelayField(step)
+        }
+        StepKind.THEME -> Row(verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(selected = step.arg == "dark", onClick = { step.arg = "dark" }, label = { Text("Ciemny") })
+            Spacer(Modifier.width(8.dp))
+            FilterChip(selected = step.arg == "light", onClick = { step.arg = "light" }, label = { Text("Jasny") })
+            Spacer(Modifier.weight(1f))
+            DelayField(step)
+        }
+        StepKind.AUDIO_OUTPUT, StepKind.MUSIC -> Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = step.arg,
+                    onValueChange = { step.arg = it.replace("\n", "").take(200) },
+                    label = { Text(if (step.kind == StepKind.MUSIC) "Playlista" else "Wyjście audio") },
+                    isError = step.arg.isBlank(),
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onPick) { Text("WYBIERZ") }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (step.kind == StepKind.MUSIC) {
+                    Switch(checked = step.shuffle, onCheckedChange = { step.shuffle = it })
+                    Text("  Losowo", modifier = Modifier.weight(1f))
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+                DelayField(step)
+            }
+        }
+        else -> Row {
+            Spacer(Modifier.weight(1f))
+            DelayField(step)
+        }
+    }
 }
 
 private fun formatDelay(d: Double): String = if (d % 1.0 == 0.0) d.toLong().toString() else d.toString()
@@ -92,6 +203,8 @@ fun EditSetupScreen(
     val steps = remember { mutableStateListOf<EditableStep>().apply { original?.steps?.forEach { add(EditableStep(it)) } } }
     var saved by remember { mutableStateOf(original != null) }
     var showPicker by remember { mutableStateOf(false) }
+    var showActions by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<EditableStep?>(null) }
     var showWrite by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -100,6 +213,10 @@ fun EditSetupScreen(
     fun save(): Boolean {
         if (name.isBlank()) {
             vm.showMessage("Podaj nazwę setupu")
+            return false
+        }
+        steps.firstOrNull { it.missingValue() }?.let {
+            vm.showMessage("Uzupełnij krok: ${it.title}")
             return false
         }
         vm.saveSetup(current())
@@ -167,45 +284,37 @@ fun EditSetupScreen(
                                     Text("≡", style = MaterialTheme.typography.headlineSmall, color = Neon.Magenta)
                                 }
                                 Column(Modifier.weight(1f)) {
-                                    Text(step.appName.ifBlank { step.appId }, style = MaterialTheme.typography.titleMedium)
-                                    Text(step.appId, style = MaterialTheme.typography.bodySmall)
+                                    Text(step.title, style = MaterialTheme.typography.titleMedium)
+                                    if (step.kind == StepKind.APP) {
+                                        Text(step.appId, style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
                                 IconButton(onClick = { steps.remove(step) }) {
                                     Icon(Icons.Filled.Delete, contentDescription = "Usuń krok")
                                 }
                             }
-                            Row {
-                                OutlinedTextField(
-                                    value = step.arg,
-                                    onValueChange = { step.arg = it.replace("\n", "").take(2048) },
-                                    label = { Text("Argument (np. adres strony)") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                OutlinedTextField(
-                                    value = step.delay,
-                                    onValueChange = { v -> step.delay = v.filter { it.isDigit() || it == '.' || it == ',' }.take(5) },
-                                    label = { Text("Czekaj s") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    modifier = Modifier.width(100.dp),
-                                )
-                            }
+                            StepBody(step, onPick = { picking = step })
                         }
                     }
                 }
             }
             item(key = "footer") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Filled.Add, contentDescription = null)
-                        Text("Dodaj aplikację")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Text("Aplikacja")
+                        }
+                        OutlinedButton(onClick = { showActions = true }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Text("Akcja")
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Button(
                         onClick = {
                             if (name.isBlank()) vm.showMessage("Podaj nazwę setupu")
+                            else if (steps.any { it.missingValue() }) vm.showMessage("Uzupełnij puste kroki")
                             else { saved = true; vm.saveAndRun(current()) }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -234,6 +343,40 @@ fun EditSetupScreen(
             onPick = { app: AppInfo ->
                 steps.add(EditableStep(Step(appId = app.id, appName = app.name)))
                 showPicker = false
+            },
+        )
+    }
+    if (showActions) {
+        AlertDialog(
+            onDismissRequest = { showActions = false },
+            title = { Text("Dodaj akcję") },
+            text = {
+                LazyColumn {
+                    items(StepKind.ACTIONS, key = { it.first }) { (kind, label) ->
+                        TextButton(
+                            onClick = {
+                                val added = EditableStep(Step(kind = kind, arg = StepKind.defaultArg(kind)))
+                                steps.add(added)
+                                showActions = false
+                                if (kind == StepKind.MUSIC || kind == StepKind.AUDIO_OUTPUT) picking = added
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(label, modifier = Modifier.fillMaxWidth()) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showActions = false }) { Text("Anuluj") } },
+        )
+    }
+    picking?.let { target ->
+        ValuePickerDialog(
+            vm = vm,
+            music = target.kind == StepKind.MUSIC,
+            onDismiss = { picking = null },
+            onPick = {
+                target.arg = it
+                picking = null
             },
         )
     }

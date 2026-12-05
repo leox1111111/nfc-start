@@ -23,12 +23,17 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import android.net.Uri
+import io.github.leox1111111.nfcstart.model.StepKind
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.leox1111111.nfcstart.Connection
@@ -44,6 +49,8 @@ fun SetupsScreen(
 ) {
     val setups by vm.setups.collectAsState()
     val connection by vm.connection.collectAsState()
+    val update by vm.update.collectAsState()
+    val context = LocalContext.current
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -63,6 +70,25 @@ fun SetupsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            update?.let { u ->
+                item {
+                    Card(
+                        border = BorderStroke(1.dp, Neon.Yellow),
+                        colors = CardDefaults.cardColors(containerColor = Neon.Surface),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("AKTUALIZACJA ${u.version}", color = Neon.Yellow, style = MaterialTheme.typography.titleMedium)
+                                Text("Pobierz APK i zainstaluj. Setupy zostają.", style = MaterialTheme.typography.bodySmall)
+                            }
+                            Button(onClick = {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u.apkUrl)))
+                            }) { Text("POBIERZ") }
+                        }
+                    }
+                }
             }
             if (setups.isEmpty()) {
                 item {
@@ -86,16 +112,24 @@ fun SetupsScreen(
                             Text(setup.name.uppercase(), style = MaterialTheme.typography.titleLarge, color = Neon.Cyan)
                             Text(
                                 if (setup.steps.isEmpty()) "brak kroków"
-                                else setup.steps.joinToString(", ") { it.appName.ifBlank { it.appId } },
+                                else setup.steps.joinToString(", ") { it.label() },
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Spacer(Modifier.width(12.dp))
-                        Button(onClick = { vm.runSetup(setup) }) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                            Text("RUN")
+                        Column(horizontalAlignment = Alignment.End) {
+                            Button(onClick = { vm.runSetup(setup) }) {
+                                Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                                Text("RUN")
+                            }
+                            if (setup.steps.any { StepKind.closable(it.kind) }) {
+                                OutlinedButton(
+                                    onClick = { vm.stopSetup(setup) },
+                                    border = BorderStroke(1.dp, Neon.Magenta),
+                                ) { Text("KONIEC", color = Neon.Magenta) }
+                            }
                         }
                     }
                 }

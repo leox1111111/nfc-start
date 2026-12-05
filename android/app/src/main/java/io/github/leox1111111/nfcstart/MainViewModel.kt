@@ -9,7 +9,11 @@ import io.github.leox1111111.nfcstart.model.AppInfo
 import io.github.leox1111111.nfcstart.model.Computer
 import io.github.leox1111111.nfcstart.model.Setup
 import io.github.leox1111111.nfcstart.net.AgentClient
+import io.github.leox1111111.nfcstart.model.AudioOutput
+import io.github.leox1111111.nfcstart.model.MusicInfo
 import io.github.leox1111111.nfcstart.net.AgentRejected
+import io.github.leox1111111.nfcstart.net.UpdateChecker
+import io.github.leox1111111.nfcstart.net.UpdateInfo
 import io.github.leox1111111.nfcstart.work.RunSetupWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,6 +50,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _apps = MutableStateFlow<AppsState>(AppsState.Idle)
     val apps = _apps.asStateFlow()
+
+    private val _audioOutputs = MutableStateFlow<List<AudioOutput>?>(null)
+    val audioOutputs = _audioOutputs.asStateFlow()
+
+    private val _music = MutableStateFlow<MusicInfo?>(null)
+    val music = _music.asStateFlow()
+
+    private val _update = MutableStateFlow<UpdateInfo?>(null)
+    val update = _update.asStateFlow()
+    private var lastUpdateCheck = 0L
 
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()
@@ -122,6 +136,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun runSetup(setup: Setup) {
         RunSetupWorker.enqueue(getApplication(), setup.id, "app")
         _message.value = "Wysyłam „${setup.name}”…"
+    }
+
+    /** Koniec pracy: agent zamyka aplikacje i muzykę z setupu. */
+    fun stopSetup(setup: Setup) {
+        RunSetupWorker.enqueue(getApplication(), setup.id, "app", RunSetupWorker.ACTION_STOP)
+        _message.value = "Koniec pracy: „${setup.name}”…"
+    }
+
+    fun loadAudioOutputs() {
+        viewModelScope.launch {
+            val c = repo.currentComputer()
+            _audioOutputs.value = runCatching { AgentClient(c).audioOutputs() }.getOrElse {
+                _message.value = "Nie pobrano wyjść audio: ${errorText(it)}"
+                emptyList()
+            }
+        }
+    }
+
+    fun loadMusic() {
+        viewModelScope.launch {
+            val c = repo.currentComputer()
+            _music.value = runCatching { AgentClient(c).music() }.getOrElse {
+                _message.value = "Nie pobrano playlist: ${errorText(it)}"
+                MusicInfo()
+            }
+        }
+    }
+
+    /** Sprawdza nowszą wersję aplikacji na GitHubie (automatycznie najwyżej raz na 6 h). */
+    fun checkUpdate(manual: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!manual && now - lastUpdateCheck < 6 * 3600_000L) return
+        lastUpdateCheck = now
+        viewModelScope.launch {
+            runCatching { UpdateChecker.check(BuildConfig.VERSION_NAME) }
+                .onSuccess {
+                    _update.value = it
+                    if (manual && it == null) _message.value = "Masz najnowszą wersję (${BuildConfig.VERSION_NAME})"
+                }
+                .onFailure { if (manual) _message.value = "Nie sprawdzono aktualizacji: ${it.message}" }
+        }
     }
 
     /** Po sparowaniu: jeśli telefon nie ma setupów, a komputer ma – pobierz je; inaczej wyślij. */

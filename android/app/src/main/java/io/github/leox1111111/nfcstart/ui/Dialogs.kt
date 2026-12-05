@@ -154,3 +154,48 @@ fun WriteTagDialog(setupId: String, setupName: String, onDismiss: () -> Unit) {
         },
     )
 }
+
+/** Wybór wyjścia audio albo playlisty Leox Player z listy pobranej z komputera. */
+@Composable
+fun ValuePickerDialog(vm: MainViewModel, music: Boolean, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val outputs by vm.audioOutputs.collectAsState()
+    val musicInfo by vm.music.collectAsState()
+    LaunchedEffect(music) { if (music) vm.loadMusic() else vm.loadAudioOutputs() }
+
+    val items: List<Pair<String, String>>? = if (music) {
+        musicInfo?.playlists?.map { it to it }
+    } else {
+        outputs?.map { it.description.ifBlank { it.name } to it.name }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (music) "Playlista Leox Player" else "Wyjście audio") },
+        text = {
+            Column {
+                if (music && musicInfo?.installed == false) {
+                    Text(
+                        "Na komputerze nie ma Leox Player. Zainstaluj go, a playlisty pojawią się tutaj.",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                when {
+                    items == null -> CircularProgressIndicator()
+                    items.isEmpty() -> Text("Brak pozycji. Możesz wpisać nazwę ręcznie.")
+                    else -> LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                        items(items, key = { it.second }) { (label, value) ->
+                            Text(
+                                label,
+                                modifier = Modifier.fillMaxWidth().clickable { onPick(label.takeIf { music } ?: value) }
+                                    .padding(vertical = 12.dp),
+                            )
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Zamknij") } },
+    )
+}
