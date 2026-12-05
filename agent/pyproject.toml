@@ -21,5 +21,6 @@ ignore = ["B008"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 # Klucze tekstowe zostają dla zgodności z aiohttp 3.8 z Ubuntu 22.04.
 filterwarnings = ["ignore::aiohttp.web_exceptions.NotAppKeyWarning", "ignore:.*NotAppKeyWarning"]
