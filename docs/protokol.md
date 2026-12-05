@@ -1,0 +1,128 @@
+# Protokół komunikacji telefon – komputer
+
+Telefon łączy się z agentem przez HTTP w sieci lokalnej. Domyślny port: `8765`.
+
+## Uwierzytelnienie
+
+Każde żądanie musi mieć nagłówek:
+
+```
+Authorization: Bearer <token>
+```
+
+Token (32 losowe bajty, base64url) powstaje przy instalacji agenta i trafia do telefonu przez kod QR (`nfc-start pair`). Nowy token: `nfc-start pair --new-token` (stare parowanie przestaje działać).
+
+Agent odrzuca:
+
+| Sytuacja | Kod |
+|---|---|
+| adres spoza sieci lokalnej (inny niż prywatny, link-local, loopback) | 403 |
+| brak lub zły token | 401 |
+| więcej niż 60 żądań na minutę z jednego IP albo 10 błędnych tokenów w 10 min | 429 |
+| błędny JSON albo setup | 400 |
+| treść większa niż 512 KB | 413 |
+
+Błędy mają postać `{"error": "opis"}`.
+
+## Kod QR parowania
+
+```
+nfcstart://pair?h=<ip>&p=<port>&t=<token>&n=<nazwa_komputera>&m=<mac>
+```
+
+`m` (adres MAC) jest opcjonalny, służy do Wake-on-LAN.
+
+## Chip NFC
+
+Rekord NDEF typu URI:
+
+```
+nfcstart://run/<id_setupu>
+```
+
+plus rekord AAR (Android Application Record) z nazwą pakietu `io.github.leox1111111.nfcstart`, dzięki któremu Android otwiera właściwą aplikację. Id setupu: 1–64 znaki `A-Z a-z 0-9 _ -`.
+
+## Format setupu
+
+```json
+{
+  "id": "k3j9x0a1b2c4",
+  "name": "Praca",
+  "updated_at": 1796508780.3,
+  "steps": [
+    {"app_id": "firefox_firefox.desktop", "app_name": "Firefox", "arg": "https://github.com", "delay": 0},
+    {"app_id": "code_code.desktop", "app_name": "VS Code", "arg": "", "delay": 2},
+    {"app_id": "org.gnome.Terminal.desktop", "app_name": "Terminal", "arg": "", "delay": 0}
+  ]
+}
+```
+
+| Pole | Opis |
+|---|---|
+| `id` | identyfikator setupu, zapisywany na chipie |
+| `name` | nazwa, do 100 znaków |
+| `steps[].app_id` | id pliku `.desktop` (np. `firefox_firefox.desktop`); tylko tak agent uruchamia programy |
+| `steps[].app_name` | nazwa do wyświetlenia |
+| `steps[].arg` | opcjonalny argument: adres lub plik; przekazywany tylko aplikacjom, których `Exec` ma `%u/%U/%f/%F`, nigdy przez powłokę |
+| `steps[].delay` | opóźnienie przed tym krokiem, 0–600 s |
+
+Limity: 30 kroków na setup, 200 setupów.
+
+## Endpointy
+
+### `GET /status`
+
+```json
+{"version": "0.1.0", "hostname": "laptop", "logged_in": true, "helper_running": true, "queued": 0}
+```
+
+- `logged_in` – jest aktywna lokalna sesja graficzna (X11/Wayland) użytkownika,
+- `helper_running` – proces sesji (`nfc-start session`) działa i może pokazać okno,
+- `queued` – polecenia czekające w kolejce.
+
+### `GET /apps`
+
+Lista aplikacji z plików `.desktop` (pomija `NoDisplay=true`, `Hidden=true`).
+
+```json
+{"apps": [{"id": "firefox_firefox.desktop", "name": "Firefox", "icon": "firefox", "accepts_arg": true}]}
+```
+
+### `GET /setups`
+
+```json
+{"updated_at": 1796508780.3, "setups": [ ...setupy... ]}
+```
+
+### `PUT /setups`
+
+Treść: `{"setups": [...]}`. Zastępuje całą listę (telefon jest źródłem prawdy). Zwraca zapisany dokument.
+
+### `POST /run/<id>`
+
+Treść (opcjonalna):
+
+```json
+{"source": "nfc", "setup": { ...pełny setup... }}
+```
+
+Jeśli `setup` jest podany, agent zapisuje go przed uruchomieniem (polecenie działa nawet bez wcześniejszej synchronizacji). Odpowiedź:
+
+```json
+{"status": "shown", "logged_in": true, "helper_running": true, "queued": 1, "version": "0.1.0", "hostname": "laptop"}
+```
+
+`status`: `shown` – okno pokaże się zaraz; `queued` – czeka na zalogowanie.
+
+## Kolejka
+
+Polecenia trafiają do `~/.local/state/nfc-start/queue.jsonl` (blokada `flock`). Proces sesji, uruchamiany z `~/.config/autostart/`, co sekundę odbiera polecenia i pokazuje ekran konfiguracji, gdy ekran nie jest zablokowany. Polecenia starsze niż 12 h (`queue_ttl_hours` w `~/.config/nfc-start/config.json`) są pomijane.
+
+## Pliki agenta
+
+| Ścieżka | Zawartość |
+|---|---|
+| `~/.config/nfc-start/config.json` | token, port, `countdown_seconds`, `queue_ttl_hours` (uprawnienia 600) |
+| `~/.config/nfc-start/setups.json` | zsynchronizowane setupy |
+| `~/.local/state/nfc-start/queue.jsonl` | kolejka poleceń |
+| `~/.local/state/nfc-start/agent.log` | log (rotacja 1 MB x 3) |
