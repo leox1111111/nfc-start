@@ -27,7 +27,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@v3
+      # Android SDK jest preinstalowany na ubuntu-latest (ANDROID_HOME); brakujące
+      # składniki (platforma 36, build-tools) Gradle dociąga sam.
+      - name: Android SDK
+        run: echo "ANDROID_HOME=$ANDROID_HOME" && ls "$ANDROID_HOME/platforms" | tail -3
 
       - uses: gradle/actions/setup-gradle@v4
 
