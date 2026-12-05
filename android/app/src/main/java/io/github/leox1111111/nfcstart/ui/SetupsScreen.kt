@@ -1,0 +1,113 @@
+package io.github.leox1111111.nfcstart.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.leox1111111.nfcstart.Connection
+import io.github.leox1111111.nfcstart.MainViewModel
+import io.github.leox1111111.nfcstart.Neon
+
+@Composable
+fun SetupsScreen(
+    vm: MainViewModel,
+    modifier: Modifier,
+    onEdit: (String) -> Unit,
+    onAdd: () -> Unit,
+) {
+    val setups by vm.setups.collectAsState()
+    val connection by vm.connection.collectAsState()
+
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Text("// NFC_START", style = MaterialTheme.typography.labelMedium, color = Neon.Magenta)
+                Text("SETUPY", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    when (val c = connection) {
+                        is Connection.Ok -> "Komputer: ${c.status.hostname} – połączono"
+                        is Connection.Error -> "Komputer: brak połączenia"
+                        Connection.NotPaired -> "Komputer: niesparowany (zakładka Komputer)"
+                        else -> "Komputer: sprawdzam…"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (setups.isEmpty()) {
+                item {
+                    Text(
+                        "Nie masz jeszcze setupów. Dodaj pierwszy – np. „Praca”: Firefox, VS Code, Terminal.",
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
+                }
+            }
+            items(setups, key = { it.id }) { setup ->
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onEdit(setup.id) },
+                    border = BorderStroke(1.dp, Neon.Cyan.copy(alpha = 0.6f)),
+                    colors = CardDefaults.cardColors(containerColor = Neon.Surface),
+                ) {
+                    Row(
+                        Modifier.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(setup.name.uppercase(), style = MaterialTheme.typography.titleLarge, color = Neon.Cyan)
+                            Text(
+                                if (setup.steps.isEmpty()) "brak kroków"
+                                else setup.steps.joinToString(", ") { it.appName.ifBlank { it.appId } },
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Button(onClick = { vm.runSetup(setup) }) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                            Text("RUN")
+                        }
+                    }
+                }
+            }
+        }
+        ExtendedFloatingActionButton(
+            onClick = onAdd,
+            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+            text = { Text("DODAJ SETUP") },
+            containerColor = Neon.Magenta,
+            contentColor = Neon.Background,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
+    }
+}
