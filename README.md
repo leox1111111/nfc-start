@@ -1,5 +1,111 @@
 # NFC Start
 
-Przyłóż telefon do chipa NFC, a komputer z Ubuntu uruchomi zestaw aplikacji.
+Przykładasz telefon do chipa NFC, a komputer z Ubuntu uruchamia zestaw aplikacji (setup): np. „Praca” – Firefox z wybraną stroną, VS Code, Discord, Terminal.
 
-Szczegółowa instrukcja pojawi się wraz z kolejnymi etapami.
+- **Telefon (Android)**: tworzysz setupy, zapisujesz je na chipach NFC, parujesz telefon z komputerem kodem QR. Aplikacja nie musi być otwarta – Android sam ją wybudza po przyłożeniu chipa.
+- **Komputer (Ubuntu)**: agent odbiera polecenie i pokazuje ekran konfiguracji z odliczaniem 5 s, przyciskami „Uruchom teraz” i „Anuluj”, a potem po kolei uruchamia aplikacje. Gdy nikt nie jest zalogowany, polecenie czeka i ekran pojawia się zaraz po zalogowaniu.
+
+Interfejs w stylu cyberpunk: ciemne tło, neonowy cyjan, magenta i żółty, czcionka monospace.
+
+```
+android/   aplikacja na telefon (Kotlin, Jetpack Compose)
+agent/     agent na Ubuntu (Python 3, GTK4, aiohttp)
+docs/      protokół komunikacji
+.github/   automatyczne budowanie APK i testy agenta
+```
+
+## 1. Instalacja agenta na Ubuntu
+
+Wymagania: Ubuntu 22.04 lub nowsze (GTK4), konto zwykłego użytkownika z `sudo`.
+
+```bash
+git clone https://github.com/leox1111111/nfc-start.git
+cd nfc-start/agent && ./install.sh
+```
+
+Skrypt:
+
+- instaluje pakiety: `python3-gi`, `gir1.2-gtk-4.0`, `python3-aiohttp`, `python3-qrcode`, `wmctrl`,
+- kopiuje agenta do `~/.local/share/nfc-start` i tworzy polecenie `~/.local/bin/nfc-start`,
+- tworzy usługę `systemctl --user` `nfc-start.service` (serwer na porcie 8765),
+- włącza `loginctl enable-linger`, żeby usługa działała także przed zalogowaniem,
+- dodaje wpis autostartu, który po zalogowaniu pokazuje ekran konfiguracji,
+- otwiera port w `ufw` tylko dla sieci lokalnych (jeśli `ufw` jest włączony),
+- na końcu pokazuje kod QR do sparowania.
+
+Inny port: `NFC_START_PORT=9000 ./install.sh`.
+
+Sprawdzenie:
+
+```bash
+systemctl --user status nfc-start      # usługa działa
+nfc-start status                        # sesja, kolejka, liczba setupów
+tail -f ~/.local/state/nfc-start/agent.log
+```
+
+Odinstalowanie: `./uninstall.sh` (z `--keep-config` zostawia token i setupy).
+
+## 2. Instalacja aplikacji na telefonie
+
+1. Pobierz `nfc-start-v0.1.0.apk` z zakładki [Releases](https://github.com/leox1111111/nfc-start/releases) (albo najnowszy build z zakładki Actions → Android → Artifacts).
+2. Otwórz plik na telefonie i zezwól na instalację z tego źródła.
+3. Wymagany Android 8.0 lub nowszy i telefon z NFC.
+
+## 3. Parowanie telefonu z komputerem
+
+1. Na komputerze: `nfc-start pair` (albo z menu aplikacji „NFC Start - parowanie telefonu”). Pojawi się kod QR w terminalu i w oknie.
+2. Na telefonie: zakładka **Komputer** → **Sparuj: skanuj kod QR**.
+3. Status zmieni się na **ONLINE**. Jeśli na komputerze były już setupy, a telefon nie ma żadnych – zostaną pobrane.
+
+Kod zawiera IP, port, token i adres MAC. Gdy skaner nie działa, użyj **Wklej kod parowania ręcznie** (adres `nfcstart://pair?...` wypisany w terminalu). Nowy token (np. po zgubieniu telefonu): `nfc-start pair --new-token`.
+
+## 4. Setupy
+
+Zakładka **Setupy** → **DODAJ SETUP**:
+
+- nazwa, np. „Praca”,
+- **Dodaj aplikację** – lista pobrana z komputera (pliki `.desktop`),
+- dla każdego kroku: argument (np. `https://github.com`) i opóźnienie w sekundach,
+- kolejność zmieniasz, przeciągając za znak `≡`,
+- **Zapisz i uruchom** albo przycisk **RUN** na liście – uruchomienie bez NFC.
+
+Zmiany są zapisywane w telefonie i od razu wysyłane do komputera.
+
+## 5. Zapis chipa NFC
+
+1. Otwórz setup → **Zapisz ten setup na chipie NFC**.
+2. Przyłóż chip do tyłu telefonu i przytrzymaj, aż pojawi się „Zapisano chip”.
+3. Gotowe: przyłożenie tego chipa przy odblokowanym telefonie wysyła polecenie (krótka wibracja i komunikat), bez otwierania aplikacji.
+
+Na chipie zapisywany jest adres `nfcstart://run/<id_setupu>` (rekord NDEF URI) i rekord aplikacji. Pasują typowe naklejki NTAG213/215/216.
+
+Test bez chipa (z komputera, przez adb): `adb shell am start -a android.intent.action.VIEW -d nfcstart://run/<id>`. Test bez telefonu: `nfc-start run <id>`.
+
+## 6. Wake-on-LAN (opcjonalnie)
+
+Zakładka **Komputer** → wpisz adres MAC (wypełnia się z kodu QR) → **Budź komputer przed poleceniem**. Gdy komputer nie odpowiada, telefon wysyła pakiet budzący i ponawia polecenie co 10, 20, 30... sekund (do 10 prób). WoL trzeba włączyć w BIOS/UEFI i zwykle działa tylko po kablu Ethernet.
+
+## Ograniczenia
+
+- NFC działa tylko przy **włączonym i odblokowanym ekranie** telefonu (ograniczenie Androida).
+- Telefon i komputer muszą być w **tej samej sieci Wi-Fi/LAN**. Agent odrzuca żądania spoza adresów prywatnych.
+- Połączenie to zwykłe HTTP w sieci lokalnej: token chroni przed obcymi urządzeniami, ale nie przed podsłuchem w tej samej sieci. Nie używaj w sieciach publicznych.
+- Agent uruchamia wyłącznie aplikacje z plików `.desktop` – telefon nie może wysłać dowolnego polecenia powłoki.
+- Na **Waylandzie** (domyślnie w Ubuntu) GTK4 nie pozwala aplikacji ustawić okna „zawsze na wierzchu” ani na środku; GNOME zwykle pokazuje nowe okno na wierzchu, czasem jako powiadomienie „gotowe”. Na X11 okno jest ustawiane na wierzchu przez `wmctrl`. Wyśrodkowanie w GNOME: `gsettings set org.gnome.mutter center-new-windows true`.
+- Gdy ekran komputera jest zablokowany, okno pojawi się po odblokowaniu.
+- Polecenie czekające na zalogowanie wygasa po 12 h.
+- APK jest podpisany kluczem debug. Bez sekretu `DEBUG_KEYSTORE_BASE64` w repozytorium każdy build ma inny klucz i aktualizacja wymaga odinstalowania poprzedniej wersji.
+
+## Rozwój
+
+```bash
+# agent
+cd agent && pip install aiohttp qrcode pytest ruff && ruff check . && pytest -q
+
+# Android (JDK 17+, Android SDK)
+cd android && ./gradlew testDebugUnitTest assembleDebug
+```
+
+Wydanie: `git tag v0.1.1 && git push origin v0.1.1` – GitHub Actions zbuduje APK i utworzy Release.
+
+Protokół: [docs/protokol.md](docs/protokol.md).
