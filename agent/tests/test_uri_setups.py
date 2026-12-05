@@ -45,7 +45,8 @@ def good_setup(**kw):
 def test_validate_setup_normalizes():
     s = validate_setup(good_setup())
     assert s["name"] == "Praca"
-    assert s["steps"][1] == {"app_id": "code.desktop", "app_name": "", "arg": "", "delay": 0.0}
+    assert s["steps"][1] == {"kind": "app", "app_id": "code.desktop", "app_name": "", "arg": "", "delay": 0.0,
+                             "shuffle": False}
 
 
 @pytest.mark.parametrize("bad", [

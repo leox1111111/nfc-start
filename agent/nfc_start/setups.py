@@ -16,6 +16,56 @@ MAX_ARG = 2048
 MAX_NAME = 100
 MAX_SETUPS = 200
 
+# Typy kroków. "app" = aplikacja z pliku .desktop (domyślny – stare setupy go nie mają).
+# Pozostałe to z góry zdefiniowane akcje agenta; telefon nigdy nie wysyła poleceń powłoki.
+KINDS = {
+    "app": "Aplikacja",
+    "open_folder": "Otwórz folder",
+    "open_file": "Otwórz plik",
+    "volume": "Głośność",
+    "mute": "Wycisz dźwięk",
+    "unmute": "Włącz dźwięk",
+    "brightness": "Jasność ekranu",
+    "wallpaper": "Tapeta",
+    "theme": "Motyw ciemny/jasny",
+    "audio_output": "Wyjście audio",
+    "music": "Muzyka (Leox Player)",
+}
+PATH_KINDS = {"open_folder", "open_file", "wallpaper"}
+PERCENT_KINDS = {"volume", "brightness"}
+THEMES = {"dark", "light"}
+
+
+def _validate_arg(kind: str, arg: str, n: int) -> str:
+    if kind in PATH_KINDS | {"audio_output", "music"} and not arg.strip():
+        raise SetupError(f"krok {n}: brak wartości dla akcji {KINDS[kind]}")
+    if kind in PERCENT_KINDS:
+        if not arg.strip().isdigit() or not 0 <= int(arg) <= 100:
+            raise SetupError(f"krok {n}: wartość 0–100")
+        return str(int(arg))
+    if kind == "theme" and arg not in THEMES:
+        raise SetupError(f"krok {n}: motyw dark albo light")
+    if kind in {"mute", "unmute"}:
+        return ""
+    return arg.strip()
+
+
+def describe_step(step: dict) -> str:
+    """Opis kroku do ekranu konfiguracji."""
+    kind = step.get("kind", "app")
+    arg = step.get("arg", "")
+    if kind == "app":
+        text = step.get("app_name") or step.get("app_id", "?")
+        return f"{text}  –  {arg}" if arg else text
+    label = KINDS.get(kind, kind)
+    if kind in PERCENT_KINDS:
+        return f"{label}: {arg}%"
+    if kind == "theme":
+        return f"{label}: {'ciemny' if arg == 'dark' else 'jasny'}"
+    if kind == "music":
+        return f"{label}: {arg}" + (" (losowo)" if step.get("shuffle") else "")
+    return f"{label}: {arg}" if arg else label
+
 
 class SetupError(ValueError):
     pass
@@ -38,12 +88,21 @@ def validate_setup(data: object) -> dict:
     for i, step in enumerate(steps_raw):
         if not isinstance(step, dict):
             raise SetupError(f"krok {i + 1}: musi być obiektem")
-        app_id = step.get("app_id")
-        if not isinstance(app_id, str) or not APP_ID_RE.match(app_id) or ".." in app_id:
+        kind = step.get("kind") or "app"
+        if kind not in KINDS:
+            raise SetupError(f"krok {i + 1}: nieznany typ kroku '{kind}'")
+        app_id = step.get("app_id") or ""
+        if kind == "app" and (not isinstance(app_id, str) or not APP_ID_RE.match(app_id) or ".." in app_id):
             raise SetupError(f"krok {i + 1}: nieprawidłowe app_id")
+        if kind != "app":
+            app_id = ""
         arg = step.get("arg") or ""
+        if isinstance(arg, (int, float)) and not isinstance(arg, bool):
+            arg = str(int(arg))
         if not isinstance(arg, str) or len(arg) > MAX_ARG or "\n" in arg or "\0" in arg:
             raise SetupError(f"krok {i + 1}: nieprawidłowy argument")
+        if kind != "app":
+            arg = _validate_arg(kind, arg, i + 1)
         delay = step.get("delay", 0) or 0
         if isinstance(delay, bool) or not isinstance(delay, (int, float)) or not 0 <= delay <= MAX_DELAY:
             raise SetupError(f"krok {i + 1}: opóźnienie 0–{MAX_DELAY} s")
@@ -51,10 +110,12 @@ def validate_setup(data: object) -> dict:
         if not isinstance(app_name, str):
             app_name = ""
         steps.append({
+            "kind": kind,
             "app_id": app_id,
             "app_name": app_name[:MAX_NAME],
             "arg": arg,
             "delay": float(delay),
+            "shuffle": bool(step.get("shuffle", False)) if kind == "music" else False,
         })
     updated = data.get("updated_at", 0)
     if not isinstance(updated, (int, float)) or isinstance(updated, bool):
