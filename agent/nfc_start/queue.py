@@ -28,10 +28,12 @@ def _locked(path: Path):
         os.close(fd)
 
 
-def push(path: Path, setup: dict, source: str = "nfc", now: float | None = None) -> dict:
-    """Dopisuje polecenie uruchomienia setupu. Zwraca zapisany wpis."""
+def push(path: Path, setup: dict, source: str = "nfc", now: float | None = None,
+         action: str = "run") -> dict:
+    """Dopisuje polecenie (run = uruchom, stop = koniec pracy). Zwraca zapisany wpis."""
     item = {
         "id": uuid.uuid4().hex,
+        "action": action,
         "created": now if now is not None else time.time(),
         "source": source,
         "setup": setup,

@@ -14,7 +14,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import __version__, desktop, queue, session
+from . import __version__, actions, desktop, queue, session
 from .config import Config, config_path, heartbeat_path, queue_path, setups_path
 from .setups import ID_RE, SetupError, SetupStore, validate_setup, validate_setups
 
@@ -26,6 +26,8 @@ REQUESTS_PER_MINUTE = 60
 FAILED_AUTH_LIMIT = 10
 FAILED_AUTH_WINDOW = 600.0
 MAX_BODY = 512 * 1024
+# Telefon sprawdza, co umie agent (starsze wersje nie mają tego pola).
+FEATURES = ["actions", "stop", "audio_outputs", "music"]
 
 
 def is_local_address(host: str | None) -> bool:
@@ -155,6 +157,7 @@ def _status(app: web.Application) -> dict:
         "logged_in": bool(sessions),
         "helper_running": session.helper_alive(app["heartbeat"]),
         "queued": len(queue.peek(app["queue"])),
+        "features": FEATURES,
     }
 
 
@@ -163,7 +166,7 @@ async def get_status(request: web.Request) -> web.Response:
     return web.json_response(status)
 
 
-async def post_run(request: web.Request) -> web.Response:
+async def _command(request: web.Request, action: str) -> web.Response:
     setup_id = request.match_info["setup_id"]
     if not ID_RE.match(setup_id):
         return _json_error(400, "nieprawidłowe id")
@@ -187,14 +190,34 @@ async def post_run(request: web.Request) -> web.Response:
     setup = store.get(setup_id)
     if setup is None:
         return _json_error(404, "nie ma takiego setupu – zsynchronizuj setupy")
-    queue.push(request.app["queue"], setup, source=source)
+    queue.push(request.app["queue"], setup, source=source, action=action)
     status = await asyncio.get_running_loop().run_in_executor(None, _status, request.app)
-    log.info("Polecenie uruchomienia '%s' (%s), zalogowany=%s",
-             setup["name"], source, status["logged_in"])
+    log.info("Polecenie %s '%s' (%s), zalogowany=%s",
+             action, setup["name"], source, status["logged_in"])
     return web.json_response({
         "status": "shown" if status["logged_in"] and status["helper_running"] else "queued",
         **status,
     })
+
+
+async def post_run(request: web.Request) -> web.Response:
+    return await _command(request, "run")
+
+
+async def post_stop(request: web.Request) -> web.Response:
+    return await _command(request, "stop")
+
+
+async def get_audio_outputs(request: web.Request) -> web.Response:
+    outputs = await asyncio.get_running_loop().run_in_executor(None, request.app["audio_outputs"])
+    return web.json_response({"outputs": outputs})
+
+
+async def get_music(request: web.Request) -> web.Response:
+    def collect():
+        return {"installed": actions.leox_installed(), "playlists": actions.leox_playlists()}
+
+    return web.json_response(await asyncio.get_running_loop().run_in_executor(None, collect))
 
 
 def create_app(
@@ -206,6 +229,7 @@ def create_app(
     list_apps=None,
     sessions=None,
     limiter: RateLimiter | None = None,
+    audio_outputs=None,
 ) -> web.Application:
     app = web.Application(middlewares=[security_middleware], client_max_size=MAX_BODY)
     app["tokens"] = TokenSource(config_file or config_path())
@@ -216,10 +240,14 @@ def create_app(
     app["sessions"] = sessions or session.graphical_sessions
     app["limiter"] = limiter or RateLimiter()
     app["cache"] = {}
+    app["audio_outputs"] = audio_outputs or actions.list_audio_outputs
     app.router.add_get("/apps", get_apps)
     app.router.add_get("/setups", get_setups)
     app.router.add_put("/setups", put_setups)
     app.router.add_post("/run/{setup_id}", post_run)
+    app.router.add_post("/stop/{setup_id}", post_stop)
+    app.router.add_get("/audio-outputs", get_audio_outputs)
+    app.router.add_get("/music/playlists", get_music)
     app.router.add_get("/status", get_status)
     return app
 
