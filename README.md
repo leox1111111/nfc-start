@@ -25,12 +25,13 @@ cd nfc-start/agent && ./install.sh
 
 Skrypt:
 
-- instaluje pakiety: `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-4.0`, `python3-aiohttp`, `python3-qrcode`, `wmctrl`,
+- instaluje pakiety: `python3-gi`, `python3-gi-cairo`, `gir1.2-gtk-4.0`, `python3-aiohttp`, `python3-qrcode`, `wmctrl`, `git`, `pulseaudio-utils`, `brightnessctl`, `libnotify-bin`,
 - kopiuje agenta do `~/.local/share/nfc-start` i tworzy polecenie `~/.local/bin/nfc-start`,
 - tworzy usługę `systemctl --user` `nfc-start.service` (serwer na porcie 8765),
 - włącza `loginctl enable-linger`, żeby usługa działała także przed zalogowaniem,
 - dodaje wpis autostartu, który po zalogowaniu pokazuje ekran konfiguracji,
 - otwiera port w `ufw` tylko dla sieci lokalnych (jeśli `ufw` jest włączony),
+- włącza automatyczną aktualizację z GitHuba (3 min po starcie komputera i co 6 h),
 - na końcu pokazuje kod QR do sparowania.
 
 Inny port: `NFC_START_PORT=9000 ./install.sh`.
@@ -44,6 +45,13 @@ tail -f ~/.local/state/nfc-start/agent.log
 ```
 
 Odinstalowanie: `./uninstall.sh` (z `--keep-config` zostawia token i setupy).
+
+### Aktualizacje
+
+- **Agent** (od 0.2.0) aktualizuje się sam: `nfc-start update` uruchamiany przez timer systemd pobiera najnowszy kod z GitHuba, restartuje usługę, a okno sesji przeładowuje się samo. Ręcznie: `nfc-start update`. Jeśli nowa wersja potrzebuje pakietu apt, pojawi się powiadomienie z gotową komendą.
+- **Wersja 0.1.0 nie ma aktualizatora** – raz zainstaluj agenta ponownie (komenda z punktu 1), dalej działa automatycznie.
+- **Setupy** zostają bez zmian: nowe wersje czytają stary format (krok bez typu to aplikacja).
+- **Aplikacja na telefonie** sprawdza Releases na GitHubie i pokazuje baner „AKTUALIZACJA” z przyciskiem POBIERZ. Od 0.2.0 każdy build ma ten sam podpis, więc instaluje się na starą wersję bez utraty danych.
 
 ## 2. Instalacja aplikacji na telefonie
 
@@ -67,7 +75,25 @@ Zakładka **Setupy** → **DODAJ SETUP**:
 - **Dodaj aplikację** – lista pobrana z komputera (pliki `.desktop`),
 - dla każdego kroku: argument (np. `https://github.com`) i opóźnienie w sekundach,
 - kolejność zmieniasz, przeciągając za znak `≡`,
-- **Zapisz i uruchom** albo przycisk **RUN** na liście – uruchomienie bez NFC.
+- **Akcja** – kroki inne niż aplikacje (tabela niżej),
+- **Zapisz i uruchom** albo przycisk **RUN** na liście – uruchomienie bez NFC,
+- **KONIEC** na liście – koniec pracy: komputer pokazuje okno z odliczaniem i zamyka aplikacje oraz muzykę z setupu (w odwrotnej kolejności). Z komputera: `nfc-start stop <id>`.
+
+| Akcja | Wartość | Jak działa na komputerze |
+|---|---|---|
+| Muzyka (Leox Player) | playlista z listy, opcja „Losowo” | `leox-player --playlist "Nazwa"` |
+| Otwórz folder | np. `~/Projekty` | domyślny menedżer plików |
+| Otwórz plik | np. `~/Dokumenty/plan.pdf` | domyślna aplikacja dla pliku |
+| Głośność | 0–100% | `pactl` (PipeWire/PulseAudio) |
+| Wycisz / Włącz dźwięk | – | `pactl set-sink-mute` |
+| Wyjście audio | z listy (głośniki, słuchawki BT, HDMI) | zmienia domyślne wyjście i przenosi to, co gra |
+| Jasność ekranu | 0–100% | `brightnessctl`, zapasowo GNOME; tylko wbudowany ekran laptopa |
+| Tapeta | np. `~/Obrazy/tlo.jpg` | `gsettings`, jasny i ciemny wariant |
+| Motyw | ciemny / jasny | `gsettings` color-scheme + Yaru / Yaru-dark |
+
+Agent nie wykonuje żadnych poleceń powłoki z telefonu – każda akcja to z góry ustalone polecenie, telefon podaje tylko wartość.
+
+Muzyka wymaga [Leox Player](https://github.com/leox1111111/leox-player) zainstalowanego na komputerze (jego `ubuntu/install.sh`). Lista playlist jest czytana z jego bazy.
 
 Zmiany są zapisywane w telefonie i od razu wysyłane do komputera.
 
@@ -94,7 +120,9 @@ Zakładka **Komputer** → wpisz adres MAC (wypełnia się z kodu QR) → **Bud�
 - Na **Waylandzie** (domyślnie w Ubuntu) GTK4 nie pozwala aplikacji ustawić okna „zawsze na wierzchu” ani na środku; GNOME zwykle pokazuje nowe okno na wierzchu, czasem jako powiadomienie „gotowe”. Na X11 okno jest ustawiane na wierzchu przez `wmctrl`. Wyśrodkowanie w GNOME: `gsettings set org.gnome.mutter center-new-windows true`.
 - Gdy ekran komputera jest zablokowany, okno pojawi się po odblokowaniu.
 - Polecenie czekające na zalogowanie wygasa po 12 h.
-- APK jest podpisany kluczem debug. Bez sekretu `DEBUG_KEYSTORE_BASE64` w repozytorium każdy build ma inny klucz i aktualizacja wymaga odinstalowania poprzedniej wersji.
+- APK jest podpisany kluczem `android/app/nfcstart.keystore`, który jest w publicznym repozytorium – dzięki temu aktualizacje instalują się na starą wersję. Skutek: ktoś mógłby podpisać tym kluczem własną, zmodyfikowaną wersję; instaluj APK tylko z Releases tego repozytorium. **Przejście z 0.1.0 na 0.2.0 wymaga jednorazowego odinstalowania** (inny klucz) – setupy wrócą z komputera po ponownym sparowaniu.
+- Koniec pracy zamyka programy sygnałem SIGTERM (jak zwykłe zamknięcie). Program, który działa w kilku oknach, zamyka się w całości, np. wszystkie okna Firefoksa.
+- Jasność działa dla wbudowanego ekranu laptopa; zewnętrzne monitory jej nie obsługują.
 
 ## Rozwój
 

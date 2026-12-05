@@ -61,9 +61,11 @@ plus rekord AAR (Android Application Record) z nazwą pakietu `io.github.leox111
 |---|---|
 | `id` | identyfikator setupu, zapisywany na chipie |
 | `name` | nazwa, do 100 znaków |
-| `steps[].app_id` | id pliku `.desktop` (np. `firefox_firefox.desktop`); tylko tak agent uruchamia programy |
+| `steps[].kind` | typ kroku: `app` (domyślny, gdy pola brak) albo akcja: `open_folder`, `open_file`, `volume`, `mute`, `unmute`, `brightness`, `wallpaper`, `theme`, `audio_output`, `music` |
+| `steps[].app_id` | dla `app`: id pliku `.desktop` (np. `firefox_firefox.desktop`); dla akcji puste |
 | `steps[].app_name` | nazwa do wyświetlenia |
-| `steps[].arg` | opcjonalny argument: adres lub plik; przekazywany tylko aplikacjom, których `Exec` ma `%u/%U/%f/%F`, nigdy przez powłokę |
+| `steps[].arg` | `app`: opcjonalny adres lub plik (tylko gdy `Exec` ma `%u/%U/%f/%F`, nigdy przez powłokę); `volume`/`brightness`: 0–100; `theme`: `dark`/`light`; foldery, pliki, tapeta: ścieżka (`~` dozwolone); `audio_output`: nazwa lub opis wyjścia; `music`: nazwa playlisty Leox Player |
+| `steps[].shuffle` | tylko `music`: losowa kolejność |
 | `steps[].delay` | opóźnienie przed tym krokiem, 0–600 s |
 
 Limity: 30 kroków na setup, 200 setupów.
@@ -86,6 +88,18 @@ Lista aplikacji z plików `.desktop` (pomija `NoDisplay=true`, `Hidden=true`).
 
 ```json
 {"apps": [{"id": "firefox_firefox.desktop", "name": "Firefox", "icon": "firefox", "accepts_arg": true}]}
+```
+
+### `GET /audio-outputs`
+
+```json
+{"outputs": [{"name": "bluez_output.AA_BB.1", "description": "Słuchawki JBL"}]}
+```
+
+### `GET /music/playlists`
+
+```json
+{"installed": true, "playlists": ["Ulubione", "Miks na dziś", "Biblioteka", "Do pracy"]}
 ```
 
 ### `GET /setups`
@@ -114,9 +128,15 @@ Jeśli `setup` jest podany, agent zapisuje go przed uruchomieniem (polecenie dzi
 
 `status`: `shown` – okno pokaże się zaraz; `queued` – czeka na zalogowanie.
 
+### `POST /stop/<id>`
+
+Koniec pracy – ta sama treść i odpowiedź co `/run`. Komputer pokazuje okno z odliczaniem i zamyka aplikacje (`app`) oraz muzykę (`music`) z setupu, w odwrotnej kolejności.
+
+`GET /status` od 0.2.0 zawiera też `"features": ["actions", "stop", "audio_outputs", "music"]`; starsze agenty nie mają tego pola.
+
 ## Kolejka
 
-Polecenia trafiają do `~/.local/state/nfc-start/queue.jsonl` (blokada `flock`). Proces sesji, uruchamiany z `~/.config/autostart/`, co sekundę odbiera polecenia i pokazuje ekran konfiguracji, gdy ekran nie jest zablokowany. Polecenia starsze niż 12 h (`queue_ttl_hours` w `~/.config/nfc-start/config.json`) są pomijane.
+Polecenia (`action`: `run` albo `stop`) trafiają do `~/.local/state/nfc-start/queue.jsonl` (blokada `flock`). Proces sesji, uruchamiany z `~/.config/autostart/`, co sekundę odbiera polecenia i pokazuje ekran konfiguracji, gdy ekran nie jest zablokowany. Polecenia starsze niż 12 h (`queue_ttl_hours` w `~/.config/nfc-start/config.json`) są pomijane.
 
 ## Pliki agenta
 
