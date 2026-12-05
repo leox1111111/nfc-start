@@ -1,0 +1,330 @@
+"""Interfejs GTK4: proces sesji graficznej, ekran konfiguracji i okno parowania.
+
+`nfc-start session` startuje z autostartu po zalogowaniu. Co sekundę:
+- odświeża znacznik życia (serwer wie, że okno może się pokazać),
+- odbiera polecenia z kolejki i pokazuje ekran konfiguracji
+  (dopiero gdy ekran nie jest zablokowany).
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import shutil
+import subprocess
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+from . import launcher, queue, session  # noqa: E402
+from .config import Config, heartbeat_path, queue_path  # noqa: E402
+
+log = logging.getLogger("nfc_start.ui")
+APP_ID = "io.github.leox1111111.NfcStart"
+
+CSS = b"""
+.nfc-title { font-size: 22pt; font-weight: 700; }
+.nfc-count { font-size: 40pt; font-weight: 800; }
+.nfc-step { padding: 4px 0; }
+.nfc-ok { color: #2e7d32; }
+.nfc-err { color: #c62828; }
+"""
+
+
+def _install_css() -> None:
+    provider = Gtk.CssProvider()
+    if hasattr(provider, "load_from_string"):  # GTK >= 4.12
+        provider.load_from_string(CSS.decode())
+    else:
+        try:
+            provider.load_from_data(CSS)
+        except TypeError:
+            provider.load_from_data(CSS, -1)
+    display = Gdk.Display.get_default()
+    if display:
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+def _keep_above(title: str) -> None:
+    """Na X11 ustawia okno nad innymi (wmctrl). Na Waylandzie GTK4 tego nie umożliwia."""
+    display = Gdk.Display.get_default()
+    if display is None or "X11" not in type(display).__name__:
+        return
+    if shutil.which("wmctrl"):
+        subprocess.Popen(["wmctrl", "-r", title, "-b", "add,above"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class ConfigWindow(Gtk.ApplicationWindow):
+    """Ekran konfiguracji: nazwa setupu, lista aplikacji, odliczanie, postęp."""
+
+    def __init__(self, app: Gtk.Application, setup: dict, countdown: int, on_done):
+        super().__init__(application=app)
+        self.setup = setup
+        self.remaining = countdown
+        self.on_done = on_done
+        self.timer_id = 0
+        self.running = False
+        self.step_index = 0
+        self.errors = 0
+        self.closed = False
+        self.win_title = f"NFC Start: {setup['name']}"
+        self.set_title(self.win_title)
+        self.set_default_size(480, -1)
+        self.set_resizable(False)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.set_margin_top(24)
+        box.set_margin_bottom(24)
+        box.set_margin_start(28)
+        box.set_margin_end(28)
+        self.set_child(box)
+
+        title = Gtk.Label(label=setup["name"])
+        title.add_css_class("nfc-title")
+        box.append(title)
+
+        self.count_label = Gtk.Label()
+        self.count_label.add_css_class("nfc-count")
+        box.append(self.count_label)
+
+        self.info_label = Gtk.Label(label="Uruchomię po kolei:")
+        self.info_label.set_xalign(0)
+        box.append(self.info_label)
+
+        self.step_labels: list[Gtk.Label] = []
+        steps = setup.get("steps", [])
+        if not steps:
+            box.append(Gtk.Label(label="(setup nie ma kroków)"))
+        for i, step in enumerate(steps, start=1):
+            text = f"{i}. {step.get('app_name') or step['app_id']}"
+            if step.get("arg"):
+                text += f"  –  {step['arg']}"
+            if step.get("delay"):
+                text += f"  (po {step['delay']:g} s)"
+            lbl = Gtk.Label(label=text)
+            lbl.set_xalign(0)
+            lbl.set_wrap(True)
+            lbl.add_css_class("nfc-step")
+            box.append(lbl)
+            self.step_labels.append(lbl)
+
+        self.progress = Gtk.ProgressBar()
+        self.progress.set_show_text(True)
+        self.progress.set_text("")
+        box.append(self.progress)
+
+        buttons = Gtk.Box(spacing=12, halign=Gtk.Align.END)
+        self.cancel_btn = Gtk.Button(label="Anuluj")
+        self.cancel_btn.connect("clicked", self._on_cancel)
+        self.run_btn = Gtk.Button(label="Uruchom teraz")
+        self.run_btn.add_css_class("suggested-action")
+        self.run_btn.connect("clicked", lambda *_: self._start())
+        buttons.append(self.cancel_btn)
+        buttons.append(self.run_btn)
+        box.append(buttons)
+
+        key = Gtk.EventControllerKey()
+        key.connect("key-pressed", self._on_key)
+        self.add_controller(key)
+        self.connect("close-request", self._on_close_request)
+        self._update_count()
+
+    def show_and_count(self) -> None:
+        self.present()
+        GLib.timeout_add(300, lambda: (_keep_above(self.win_title), False)[1])
+        self.timer_id = GLib.timeout_add_seconds(1, self._tick)
+
+    def _update_count(self) -> None:
+        self.count_label.set_label(f"{self.remaining} s")
+        self.progress.set_text(f"Start za {self.remaining} s")
+
+    def _tick(self) -> bool:
+        if self.running:
+            return False
+        self.remaining -= 1
+        if self.remaining <= 0:
+            self.timer_id = 0
+            self._start()
+            return False
+        self._update_count()
+        return True
+
+    def _on_key(self, _ctrl, keyval, _code, _state) -> bool:
+        if keyval == Gdk.KEY_Escape:
+            self._on_cancel()
+            return True
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not self.running:
+            self._start()
+            return True
+        return False
+
+    def _stop_timer(self) -> None:
+        if self.timer_id:
+            GLib.source_remove(self.timer_id)
+            self.timer_id = 0
+
+    def _on_cancel(self, *_args) -> None:
+        self._stop_timer()
+        log.info("Anulowano setup '%s'", self.setup["name"])
+        self._finish()
+
+    def _on_close_request(self, *_args) -> bool:
+        self._stop_timer()
+        self._finish(close=False)
+        return False
+
+    def _finish(self, close: bool = True) -> None:
+        self.closed = True  # przerywa kolejne kroki
+        cb, self.on_done = self.on_done, None
+        if close:
+            self.close()
+        if cb:
+            cb()
+
+    def _start(self) -> None:
+        if self.running:
+            return
+        self.running = True
+        self._stop_timer()
+        self.run_btn.set_sensitive(False)
+        self.cancel_btn.set_label("Zamknij")
+        self.count_label.set_label("Start")
+        self.info_label.set_label("Uruchamiam:")
+        log.info("Uruchamiam setup '%s'", self.setup["name"])
+        self._next_step()
+
+    def _next_step(self) -> bool:
+        if self.closed:
+            return False
+        steps = self.setup.get("steps", [])
+        total = max(len(steps), 1)
+        if self.step_index >= len(steps):
+            self.progress.set_fraction(1.0)
+            self.progress.set_text("Gotowe" if not self.errors else f"Gotowe, błędy: {self.errors}")
+            self.count_label.set_label("Gotowe")
+            GLib.timeout_add_seconds(3 if not self.errors else 8, self._auto_close)
+            return False
+        step = steps[self.step_index]
+        delay = float(step.get("delay") or 0)
+        self.progress.set_text(f"Krok {self.step_index + 1} z {len(steps)}")
+        if delay > 0 and not step.get("_waited"):
+            step["_waited"] = True
+            self.step_labels[self.step_index].set_label(
+                self.step_labels[self.step_index].get_label() + "  – czekam…")
+            GLib.timeout_add(int(delay * 1000), self._next_step)
+            return False
+        ok, msg = launcher.launch(step["app_id"], step.get("arg", ""))
+        label = self.step_labels[self.step_index]
+        base = label.get_label().removesuffix("  – czekam…")
+        label.set_label(f"{base}  – {'OK' if ok else 'błąd: ' + msg}")
+        label.add_css_class("nfc-ok" if ok else "nfc-err")
+        if not ok:
+            self.errors += 1
+            log.warning("Krok %s (%s) nieudany: %s", self.step_index + 1, step["app_id"], msg)
+        self.step_index += 1
+        self.progress.set_fraction(self.step_index / total)
+        GLib.timeout_add(400, self._next_step)
+        return False
+
+    def _auto_close(self) -> bool:
+        if self.on_done is not None:
+            self._finish()
+        return False
+
+
+class SessionApp(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id=APP_ID)
+        self.pending: list[dict] = []
+        self.window: ConfigWindow | None = None
+        self.started = False
+
+    def do_activate(self) -> None:
+        if self.started:
+            return
+        self.started = True
+        self.hold()
+        _install_css()
+        log.info("Proces sesji uruchomiony")
+        self._poll()
+        GLib.timeout_add_seconds(1, self._poll)
+
+    def _poll(self) -> bool:
+        hb = heartbeat_path()
+        hb.parent.mkdir(parents=True, exist_ok=True)
+        hb.touch()
+        if self.window is not None:
+            return True
+        if not self.pending:
+            cfg = Config.load()
+            self.pending = queue.pop_all(queue_path(), ttl_seconds=cfg.queue_ttl_hours * 3600)
+        if self.pending and not session.session_locked(os.environ.get("XDG_SESSION_ID")):
+            item = self.pending.pop(0)
+            self._show(item["setup"])
+        return True
+
+    def _show(self, setup: dict) -> None:
+        cfg = Config.load()
+
+        def done():
+            self.window = None
+
+        self.window = ConfigWindow(self, setup, max(cfg.countdown_seconds, 1), done)
+        self.window.show_and_count()
+
+
+def run_session() -> int:
+    return SessionApp().run([])
+
+
+# --- okno parowania -------------------------------------------------------
+
+class PairWindow(Gtk.ApplicationWindow):
+    def __init__(self, app: Gtk.Application, payload: str, summary: str):
+        super().__init__(application=app, title="NFC Start: parowanie")
+        import qrcode
+
+        qr = qrcode.QRCode(border=4, error_correction=qrcode.constants.ERROR_CORRECT_M)
+        qr.add_data(payload)
+        qr.make(fit=True)
+        self.matrix = qr.get_matrix()
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(box, f"set_margin_{side}")(20)
+        self.set_child(box)
+        box.append(Gtk.Label(label="Zeskanuj kod w aplikacji NFC Start (zakładka Komputer)"))
+        area = Gtk.DrawingArea()
+        area.set_content_width(360)
+        area.set_content_height(360)
+        area.set_draw_func(self._draw)
+        box.append(area)
+        info = Gtk.Label(label=summary)
+        info.set_selectable(True)
+        box.append(info)
+        close = Gtk.Button(label="Zamknij")
+        close.connect("clicked", lambda *_: self.close())
+        box.append(close)
+
+    def _draw(self, _area, cr, width, height) -> None:
+        n = len(self.matrix)
+        cell = min(width, height) / n
+        cr.set_source_rgb(1, 1, 1)
+        cr.paint()
+        cr.set_source_rgb(0, 0, 0)
+        for y, row in enumerate(self.matrix):
+            for x, val in enumerate(row):
+                if val:
+                    cr.rectangle(x * cell, y * cell, cell + 0.5, cell + 0.5)
+        cr.fill()
+
+
+def show_pair_window(payload: str, summary: str) -> int:
+    app = Gtk.Application(application_id=APP_ID + ".Pair")
+    app.connect("activate", lambda a: PairWindow(a, payload, summary).present())
+    return app.run([])
