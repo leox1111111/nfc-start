@@ -7,9 +7,34 @@ i opcjonalny argument przekazywany jako jeden adres/plik (bez powłoki).
 from __future__ import annotations
 
 import logging
+import os
+import re
 import subprocess
+from pathlib import Path
 
 log = logging.getLogger("nfc_start.launcher")
+
+_SCHEME_SHORT = re.compile(r"^(mailto|tel|magnet|steam|spotify|discord|zoommtg|about):", re.I)
+_HOST = re.compile(r"^(www\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(:\d+)?([/?#].*)?$")
+
+
+def normalize_arg(arg: str) -> tuple[str, bool]:
+    """Zwraca (wartość, czy_adres). "youtube.com" -> https://youtube.com,
+    "~/plan.pdf" -> /home/leo/plan.pdf. Względne ścieżki liczone od katalogu domowego,
+    nie od folderu, z którego uruchomiono agenta."""
+    arg = arg.strip()
+    if "://" in arg or _SCHEME_SHORT.match(arg):
+        return arg, True
+    if arg.startswith(("/", "~", "./", "../")):
+        return os.path.expanduser(arg), False
+    home_path = Path.home() / arg
+    if home_path.exists():
+        return str(home_path), False
+    if _HOST.match(arg):
+        return "https://" + arg, True
+    if re.match(r"^localhost(:\d+)?([/?#].*)?$", arg):
+        return "http://" + arg, True
+    return str(home_path), False
 
 
 def launch(app_id: str, arg: str = "") -> tuple[bool, str]:
@@ -40,11 +65,12 @@ def launch(app_id: str, arg: str = "") -> tuple[bool, str]:
         except (ImportError, ValueError):
             pass
         if arg:
+            value, is_uri = normalize_arg(arg)
             if info.supports_uris():
-                uri = arg if "://" in arg else Gio.File.new_for_commandline_arg(arg).get_uri()
+                uri = value if is_uri else Gio.File.new_for_path(value).get_uri()
                 ok = info.launch_uris([uri], context)
-            elif info.supports_files():
-                ok = info.launch([Gio.File.new_for_commandline_arg(arg)], context)
+            elif info.supports_files() and not is_uri:
+                ok = info.launch([Gio.File.new_for_path(value)], context)
             else:
                 ok = info.launch([], context)
                 log.info("%s nie przyjmuje argumentów – pominięto '%s'", app_id, arg)
@@ -59,7 +85,7 @@ def launch(app_id: str, arg: str = "") -> tuple[bool, str]:
 def _launch_gtk_launch(app_id: str, arg: str) -> tuple[bool, str]:
     cmd = ["gtk-launch", app_id.removesuffix(".desktop")]
     if arg:
-        cmd.append(arg)
+        cmd.append(normalize_arg(arg)[0])
     try:
         subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)

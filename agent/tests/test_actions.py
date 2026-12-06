@@ -168,3 +168,26 @@ def test_stop_endpoint_and_audio(tmp_path):
     assert music_status == 200
     items = queue.pop_all(tmp_path / "q.jsonl")
     assert items[0]["action"] == "stop"
+
+
+@pytest.mark.parametrize("arg,expected", [
+    ("youtube.com", ("https://youtube.com", True)),
+    ("www.youtube.com/watch?v=abc", ("https://www.youtube.com/watch?v=abc", True)),
+    ("https://github.com", ("https://github.com", True)),
+    ("mailto:a@b.pl", ("mailto:a@b.pl", True)),
+    ("localhost:8080", ("http://localhost:8080", True)),
+    ("steam://rungameid/570", ("steam://rungameid/570", True)),
+    ("/etc/hosts", ("/etc/hosts", False)),
+])
+def test_normalize_arg(arg, expected):
+    from nfc_start.launcher import normalize_arg
+    assert normalize_arg(arg) == expected
+
+
+def test_normalize_arg_home(monkeypatch, tmp_path):
+    from nfc_start.launcher import normalize_arg
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "plan.pdf").write_text("x")
+    assert normalize_arg("~/plan.pdf") == (str(tmp_path / "plan.pdf"), False)
+    assert normalize_arg("plan.pdf") == (str(tmp_path / "plan.pdf"), False)
+    assert normalize_arg("notatki") == (str(tmp_path / "notatki"), False)
