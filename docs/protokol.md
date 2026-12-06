@@ -90,6 +90,14 @@ Lista aplikacji z plików `.desktop` (pomija `NoDisplay=true`, `Hidden=true`).
 {"apps": [{"id": "firefox_firefox.desktop", "name": "Firefox", "icon": "firefox", "accepts_arg": true}]}
 ```
 
+### `POST /upload?name=<nazwa_pliku>`
+
+Treść: surowe bajty pliku (`Content-Type: application/octet-stream`, z `Content-Length`). Nazwa jest oczyszczana (bez folderów, znaków sterujących i kropki na początku); istniejący plik nie jest nadpisywany (`nazwa (1).ext`). Zapis idzie do pliku `.part`, który po odebraniu całości zmienia nazwę. Limit 4 GB (413 powyżej).
+
+```json
+{"saved": "/home/leo/Pobrane/NFC Start/zdjecie.jpg", "name": "zdjecie.jpg", "size": 2483921}
+```
+
 ### `GET /audio-outputs`
 
 ```json
@@ -132,7 +140,7 @@ Jeśli `setup` jest podany, agent zapisuje go przed uruchomieniem (polecenie dzi
 
 Koniec pracy – ta sama treść i odpowiedź co `/run`. Komputer pokazuje okno z odliczaniem i zamyka aplikacje (`app`) oraz muzykę (`music`) z setupu, w odwrotnej kolejności.
 
-`GET /status` od 0.2.0 zawiera też `"features": ["actions", "stop", "audio_outputs", "music"]`; starsze agenty nie mają tego pola.
+`GET /status` od 0.2.0 zawiera też `"features": ["actions", "stop", "audio_outputs", "music", "upload"]`; starsze agenty nie mają tego pola.
 
 ## Kolejka
 

@@ -97,7 +97,16 @@ Muzyka wymaga [Leox Player](https://github.com/leox1111111/leox-player) zainstal
 
 Zmiany są zapisywane w telefonie i od razu wysyłane do komputera.
 
-## 5. Zapis chipa NFC
+## 5. Wysyłanie plików na komputer
+
+- Z dowolnej aplikacji (galeria, menedżer plików, przeglądarka): **Udostępnij** → **NFC Start** (Wyślij na komputer). Można zaznaczyć wiele plików naraz.
+- Albo w aplikacji: **WYŚLIJ PLIKI NA KOMPUTER** na ekranie Setupy.
+
+Pliki trafiają do `~/Pobrane/NFC Start` (folder Pobrane wg ustawień systemu), a na komputerze pojawia się powiadomienie. Wysyłka idzie w tle z paskiem postępu w powiadomieniu; gdy komputer jest chwilowo niedostępny, telefon ponawia próbę (do 10 razy). Plik o tej samej nazwie nie jest nadpisywany – dostaje dopisek ` (1)`. Limit: 4 GB na plik. Inny folder: pole `upload_dir` w `~/.config/nfc-start/config.json`.
+
+Wymaga agenta 0.3.0 lub nowszego (aktualizuje się sam albo `~/.local/bin/nfc-start update`).
+
+## 6. Zapis chipa NFC
 
 1. Otwórz setup → **Zapisz ten setup na chipie NFC**.
 2. Przyłóż chip do tyłu telefonu i przytrzymaj, aż pojawi się „Zapisano chip”.
@@ -107,7 +116,7 @@ Na chipie zapisywany jest adres `nfcstart://run/<id_setupu>` (rekord NDEF URI) i
 
 Test bez chipa (z komputera, przez adb): `adb shell am start -a android.intent.action.VIEW -d nfcstart://run/<id>`. Test bez telefonu: `nfc-start run <id>`.
 
-## 6. Wake-on-LAN (opcjonalnie)
+## 7. Wake-on-LAN (opcjonalnie)
 
 Zakładka **Komputer** → wpisz adres MAC (wypełnia się z kodu QR) → **Budź komputer przed poleceniem**. Gdy komputer nie odpowiada, telefon wysyła pakiet budzący i ponawia polecenie co 10, 20, 30... sekund (do 10 prób). WoL trzeba włączyć w BIOS/UEFI i zwykle działa tylko po kablu Ethernet.
 
