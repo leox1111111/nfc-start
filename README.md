@@ -90,6 +90,19 @@ Zakładka **Setupy** → **DODAJ SETUP**:
 | Jasność ekranu | 0–100% | `brightnessctl`, zapasowo GNOME; tylko wbudowany ekran laptopa |
 | Tapeta | np. `~/Obrazy/tlo.jpg` | `gsettings`, jasny i ciemny wariant |
 | Motyw | ciemny / jasny | `gsettings` color-scheme + Yaru / Yaru-dark |
+| Zablokuj ekran | – | `loginctl lock-session` |
+
+### Zablokowany ekran komputera
+
+Każdy setup ma opcję **Gdy ekran komputera jest zablokowany**:
+
+| Opcja | Co się dzieje | Bezpieczeństwo |
+|---|---|---|
+| Czekaj (domyślnie) | setup rusza po odblokowaniu hasłem | komputer zablokowany |
+| W tle | aplikacje i akcje działają za ekranem blokady, bez okna | komputer cały czas zablokowany – zalecane |
+| Odblokuj | komputer odblokowuje się, pokazuje ekran setupu, po zakończeniu i 5 s blokuje się z powrotem | w tym czasie każdy przy komputerze ma dostęp do konta |
+
+Działa tylko, gdy jesteś zalogowany (ekran zablokowany, nie wylogowany). Ekranu logowania po włączeniu komputera nie da się ominąć – i dobrze. Czas do ponownej blokady: `relock_seconds` w `~/.config/nfc-start/config.json`.
 
 Agent nie wykonuje żadnych poleceń powłoki z telefonu – każda akcja to z góry ustalone polecenie, telefon podaje tylko wartość.
 

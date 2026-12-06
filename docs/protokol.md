@@ -61,11 +61,12 @@ plus rekord AAR (Android Application Record) z nazwą pakietu `io.github.leox111
 |---|---|
 | `id` | identyfikator setupu, zapisywany na chipie |
 | `name` | nazwa, do 100 znaków |
-| `steps[].kind` | typ kroku: `app` (domyślny, gdy pola brak) albo akcja: `open_folder`, `open_file`, `volume`, `mute`, `unmute`, `brightness`, `wallpaper`, `theme`, `audio_output`, `music` |
+| `steps[].kind` | typ kroku: `app` (domyślny, gdy pola brak) albo akcja: `open_folder`, `open_file`, `volume`, `mute`, `unmute`, `brightness`, `wallpaper`, `theme`, `audio_output`, `music`, `lock` |
 | `steps[].app_id` | dla `app`: id pliku `.desktop` (np. `firefox_firefox.desktop`); dla akcji puste |
 | `steps[].app_name` | nazwa do wyświetlenia |
 | `steps[].arg` | `app`: opcjonalny adres lub plik (tylko gdy `Exec` ma `%u/%U/%f/%F`, nigdy przez powłokę); `volume`/`brightness`: 0–100; `theme`: `dark`/`light`; foldery, pliki, tapeta: ścieżka (`~` dozwolone); `audio_output`: nazwa lub opis wyjścia; `music`: nazwa playlisty Leox Player |
 | `steps[].shuffle` | tylko `music`: losowa kolejność |
+| `locked` | gdy ekran jest zablokowany: `wait` (domyślnie, czeka na odblokowanie), `run` (w tle, bez odblokowania), `unlock` (odblokuj na czas setupu, potem zablokuj) |
 | `steps[].delay` | opóźnienie przed tym krokiem, 0–600 s |
 
 Limity: 30 kroków na setup, 200 setupów.
