@@ -149,3 +149,13 @@ class FileNameTest {
         assertEquals("moje%20zdj%C4%99cie%20%26%20co.jpg", e)
     }
 }
+
+class LockedModeTest {
+    @Test
+    fun oldSetupsWaitForUnlock() {
+        val json = """{"setups": [{"id": "p", "name": "P", "steps": []}]}"""
+        assertEquals("wait", AppJson.decodeFromString(SetupList.serializer(), json).setups[0].locked)
+        val out = AppJson.encodeToString(Setup.serializer(), Setup("p", "P", locked = Setup.LOCKED_RUN))
+        assertTrue(out.contains("\"locked\":\"run\""))
+    }
+}

@@ -200,6 +200,7 @@ fun EditSetupScreen(
     val original = remember(setupId) { setupId?.let { id -> vm.setups.value.firstOrNull { it.id == id } } }
     val id = rememberSaveable { original?.id ?: Setup.newId() }
     var name by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
+    var locked by rememberSaveable { mutableStateOf(original?.locked ?: Setup.LOCKED_WAIT) }
     val steps = remember { mutableStateListOf<EditableStep>().apply { original?.steps?.forEach { add(EditableStep(it)) } } }
     var saved by remember { mutableStateOf(original != null) }
     var showPicker by remember { mutableStateOf(false) }
@@ -208,7 +209,7 @@ fun EditSetupScreen(
     var showWrite by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    fun current() = Setup(id = id, name = name.trim(), steps = steps.map { it.toStep() })
+    fun current() = Setup(id = id, name = name.trim(), steps = steps.map { it.toStep() }, locked = locked)
 
     fun save(): Boolean {
         if (name.isBlank()) {
@@ -266,6 +267,36 @@ fun EditSetupScreen(
                     label = { Text("Nazwa setupu") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Gdy ekran komputera jest zablokowany", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = locked == Setup.LOCKED_WAIT,
+                        onClick = { locked = Setup.LOCKED_WAIT },
+                        label = { Text("Czekaj") },
+                    )
+                    FilterChip(
+                        selected = locked == Setup.LOCKED_RUN,
+                        onClick = { locked = Setup.LOCKED_RUN },
+                        label = { Text("W tle") },
+                    )
+                    FilterChip(
+                        selected = locked == Setup.LOCKED_UNLOCK,
+                        onClick = { locked = Setup.LOCKED_UNLOCK },
+                        label = { Text("Odblokuj") },
+                    )
+                }
+                Text(
+                    when (locked) {
+                        Setup.LOCKED_RUN -> "Aplikacje otworzą się za ekranem blokady. Komputer zostaje zablokowany – " +
+                            "nikt bez hasła nie wejdzie."
+                        Setup.LOCKED_UNLOCK -> "Komputer odblokuje się na czas setupu i zablokuje kilka sekund po nim. " +
+                            "W tym czasie każdy przy komputerze ma do niego dostęp."
+                        else -> "Setup ruszy dopiero po odblokowaniu komputera hasłem."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (locked == Setup.LOCKED_UNLOCK) Neon.Yellow else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
                 Text("Kroki (przeciągnij za ≡, żeby zmienić kolejność)", style = MaterialTheme.typography.titleMedium)

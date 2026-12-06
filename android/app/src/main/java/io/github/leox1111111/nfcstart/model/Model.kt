@@ -22,7 +22,7 @@ data class Step(
         StepKind.APP -> appName.ifBlank { appId }
         StepKind.VOLUME, StepKind.BRIGHTNESS -> "${StepKind.label(kind)} $arg%"
         StepKind.THEME -> if (arg == "dark") "Motyw ciemny" else "Motyw jasny"
-        StepKind.MUTE, StepKind.UNMUTE -> StepKind.label(kind)
+        StepKind.MUTE, StepKind.UNMUTE, StepKind.LOCK -> StepKind.label(kind)
         else -> "${StepKind.label(kind)}: $arg"
     }
 }
@@ -40,6 +40,7 @@ object StepKind {
     const val THEME = "theme"
     const val AUDIO_OUTPUT = "audio_output"
     const val MUSIC = "music"
+    const val LOCK = "lock"
 
     /** Akcje w kolejności wyświetlania w menu "Dodaj akcję". */
     val ACTIONS = listOf(
@@ -53,6 +54,7 @@ object StepKind {
         BRIGHTNESS to "Jasność ekranu",
         WALLPAPER to "Tapeta",
         THEME to "Motyw ciemny/jasny",
+        LOCK to "Zablokuj ekran",
     )
 
     fun label(kind: String): String = ACTIONS.firstOrNull { it.first == kind }?.second ?: "Aplikacja"
@@ -75,8 +77,14 @@ data class Setup(
     val name: String,
     val steps: List<Step> = emptyList(),
     @SerialName("updated_at") val updatedAt: Double = 0.0,
+    /** Gdy ekran komputera jest zablokowany: "wait" | "run" (w tle) | "unlock" (odblokuj na chwilę). */
+    val locked: String = LOCKED_WAIT,
 ) {
     companion object {
+        const val LOCKED_WAIT = "wait"
+        const val LOCKED_RUN = "run"
+        const val LOCKED_UNLOCK = "unlock"
+
         private const val ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
         private val random = SecureRandom()
 
