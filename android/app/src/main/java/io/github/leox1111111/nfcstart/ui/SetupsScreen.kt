@@ -31,7 +31,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.content.ContextCompat
+import io.github.leox1111111.nfcstart.files.FileSender
+import kotlinx.coroutines.launch
 import android.net.Uri
 import io.github.leox1111111.nfcstart.model.StepKind
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +60,23 @@ fun SetupsScreen(
     val connection by vm.connection.collectAsState()
     val update by vm.update.collectAsState()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pickFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        if (!vm.computer.value.isPaired) {
+            vm.showMessage("Najpierw sparuj komputer")
+            return@rememberLauncherForActivityResult
+        }
+        vm.showMessage("Przygotowuję ${uris.size} plik(i)…")
+        scope.launch {
+            runCatching { FileSender.stageAndSend(context, uris) }
+                .onSuccess { vm.showMessage("Wysyłam na komputer: $it plik(i) – postęp w powiadomieniu") }
+                .onFailure { vm.showMessage("Nie odczytano pliku: ${it.message}") }
+        }
+    }
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pickFiles.launch(arrayOf("*/*"))
+    }
 
     Box(modifier.fillMaxSize()) {
         LazyColumn(
@@ -70,6 +96,22 @@ fun SetupsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            item {
+                OutlinedButton(
+                    onClick = {
+                        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(
+                                context, Manifest.permission.POST_NOTIFICATIONS,
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            pickFiles.launch(arrayOf("*/*"))
+                        }
+                    },
+                    border = BorderStroke(1.dp, Neon.Cyan),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("WYŚLIJ PLIKI NA KOMPUTER") }
             }
             update?.let { u ->
                 item {

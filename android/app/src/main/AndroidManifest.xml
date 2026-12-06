@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.NFC" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -49,6 +52,32 @@
                 <data android:scheme="nfcstart" android:host="run" />
             </intent-filter>
         </activity>
+
+        <!-- Udostępnij -> NFC Start: wysyła pliki na komputer. -->
+        <activity
+            android:name=".files.ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Wyślij na komputer"
+            android:taskAffinity=""
+            android:theme="@style/Theme.NfcStart.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Wysyłanie dużych plików w tle (WorkManager jako usługa pierwszoplanowa). -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
         <!-- Skaner QR (ZXing): pozwól na pionową orientację. -->
         <activity

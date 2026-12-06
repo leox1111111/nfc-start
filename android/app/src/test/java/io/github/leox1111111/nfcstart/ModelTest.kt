@@ -136,3 +136,16 @@ class UpdateCheckerTest {
         assertTrue(u.isNewer("v1.0", "0.99.99"))
     }
 }
+
+class FileNameTest {
+    @Test
+    fun cleansAndEncodesNames() {
+        val f = io.github.leox1111111.nfcstart.files.FileSender
+        assertEquals("zdjęcie.jpg", f.cleanName("zdjęcie.jpg"))
+        assertEquals("plik.pdf", f.cleanName("folder/plik.pdf"))
+        assertEquals("a_b_.txt", f.cleanName("a:b?.txt"))
+        assertEquals("plik", f.cleanName("  "))
+        val e = io.github.leox1111111.nfcstart.net.FileUploader.encodeName("moje zdjęcie & co.jpg")
+        assertEquals("moje%20zdj%C4%99cie%20%26%20co.jpg", e)
+    }
+}

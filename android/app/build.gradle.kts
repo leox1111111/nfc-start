@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.leox1111111.nfcstart"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     // Stały klucz w repozytorium: każdy build (lokalny i z GitHub Actions) ma ten sam podpis,
