@@ -56,6 +56,8 @@ class Config:
     # Ile godzin polecenie może czekać w kolejce na zalogowanie.
     queue_ttl_hours: float = 12.0
     countdown_seconds: int = 5
+    # Folder na pliki z telefonu; puste = ~/Pobrane/NFC Start (wg xdg-user-dir).
+    upload_dir: str = ""
 
     @classmethod
     def load(cls, path: Path | None = None) -> Config:

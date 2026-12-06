@@ -14,7 +14,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import __version__, actions, desktop, queue, session
+from . import __version__, actions, desktop, files, queue, session
 from .config import Config, config_path, heartbeat_path, queue_path, setups_path
 from .setups import ID_RE, SetupError, SetupStore, validate_setup, validate_setups
 
@@ -27,7 +27,7 @@ FAILED_AUTH_LIMIT = 10
 FAILED_AUTH_WINDOW = 600.0
 MAX_BODY = 512 * 1024
 # Telefon sprawdza, co umie agent (starsze wersje nie mają tego pola).
-FEATURES = ["actions", "stop", "audio_outputs", "music"]
+FEATURES = ["actions", "stop", "audio_outputs", "music", "upload"]
 
 
 def is_local_address(host: str | None) -> bool:
@@ -208,6 +208,43 @@ async def post_stop(request: web.Request) -> web.Response:
     return await _command(request, "stop")
 
 
+async def post_upload(request: web.Request) -> web.Response:
+    """Plik z telefonu: POST /upload?name=<nazwa>, treść = surowe bajty pliku."""
+    name = files.safe_filename(request.query.get("name", ""))
+    length = request.content_length
+    max_size = request.app["max_upload"]
+    if length is not None and length > max_size:
+        return _json_error(413, "plik za duży")
+    folder = request.app["upload_dir"]()
+    folder.mkdir(parents=True, exist_ok=True)
+    target = files.unique_path(folder, name)
+    part = target.with_name(target.name + ".part")
+    written = 0
+    try:
+        with open(part, "wb") as fh:
+            async for chunk in request.content.iter_chunked(256 * 1024):
+                written += len(chunk)
+                if written > max_size:
+                    raise ValueError("plik za duży")
+                fh.write(chunk)
+        if length is not None and written != length:
+            raise ConnectionError(f"przerwane przesyłanie ({written} z {length} B)")
+        target = files.unique_path(folder, name)  # mógł powstać w międzyczasie
+        part.rename(target)
+    except ValueError as exc:
+        part.unlink(missing_ok=True)
+        return _json_error(413, str(exc))
+    except (ConnectionError, OSError, asyncio.CancelledError) as exc:
+        part.unlink(missing_ok=True)
+        log.warning("Nieudane odbieranie %s: %s", name, exc)
+        if isinstance(exc, asyncio.CancelledError):
+            raise
+        return _json_error(500, f"nie zapisano pliku: {exc}")
+    log.info("Odebrano plik %s (%d B)", target, written)
+    files.notify_received([target])
+    return web.json_response({"saved": str(target), "name": target.name, "size": written})
+
+
 async def get_audio_outputs(request: web.Request) -> web.Response:
     outputs = await asyncio.get_running_loop().run_in_executor(None, request.app["audio_outputs"])
     return web.json_response({"outputs": outputs})
@@ -230,6 +267,8 @@ def create_app(
     sessions=None,
     limiter: RateLimiter | None = None,
     audio_outputs=None,
+    upload_dir=None,
+    max_upload: int = files.MAX_UPLOAD,
 ) -> web.Application:
     app = web.Application(middlewares=[security_middleware], client_max_size=MAX_BODY)
     app["tokens"] = TokenSource(config_file or config_path())
@@ -241,12 +280,15 @@ def create_app(
     app["limiter"] = limiter or RateLimiter()
     app["cache"] = {}
     app["audio_outputs"] = audio_outputs or actions.list_audio_outputs
+    app["upload_dir"] = upload_dir or (lambda: files.upload_dir(app["tokens"].config().upload_dir))
+    app["max_upload"] = max_upload
     app.router.add_get("/apps", get_apps)
     app.router.add_get("/setups", get_setups)
     app.router.add_put("/setups", put_setups)
     app.router.add_post("/run/{setup_id}", post_run)
     app.router.add_post("/stop/{setup_id}", post_stop)
     app.router.add_get("/audio-outputs", get_audio_outputs)
+    app.router.add_post("/upload", post_upload)
     app.router.add_get("/music/playlists", get_music)
     app.router.add_get("/status", get_status)
     return app
