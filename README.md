@@ -91,6 +91,7 @@ Zakładka **Setupy** → **DODAJ SETUP**:
 | Tapeta | np. `~/Obrazy/tlo.jpg` | `gsettings`, jasny i ciemny wariant |
 | Motyw | ciemny / jasny | `gsettings` color-scheme + Yaru / Yaru-dark |
 | Zablokuj ekran | – | `loginctl lock-session` |
+| Uśpij / Wyłącz / Uruchom ponownie | – | `systemctl suspend` / `poweroff` / `reboot` |
 
 ### Zablokowany ekran komputera
 
@@ -119,7 +120,31 @@ Pliki trafiają do `~/Pobrane/NFC Start` (folder Pobrane wg ustawień systemu), 
 
 Wymaga agenta 0.3.0 lub nowszego (aktualizuje się sam albo `~/.local/bin/nfc-start update`).
 
-## 6. Zapis chipa NFC
+## 6. Pliki z komputera na telefon
+
+- W menedżerze plików: prawy klik na plikach → **Skrypty** → **Wyślij na telefon (NFC Start)**.
+- Albo w terminalu: `nfc-start send plik1 plik2`.
+
+Telefon pobiera je do **Pobrane/NFC Start** po otwarciu aplikacji albo w tle co 15 minut (przez Wi-Fi) i pokazuje powiadomienie. Do tego czasu pliki czekają na komputerze.
+
+## 7. Pilot
+
+Zakładka **Pilot**:
+- **touchpad**: przesuwanie = mysz, stuknięcie = klik, dwa stuknięcia = podwójny klik, przytrzymanie = prawy klik, pasek po prawej = przewijanie,
+- **muzyka**: poprzedni / pauza / następny (odtwarzacze z MPRIS: Spotify, Firefox, VLC…), głośność i wyciszenie,
+- **klawiatura**: wpisywanie tekstu (także polskie znaki w układzie „polski programisty”), Enter, strzałki, skróty Alt+Tab, Ctrl+C/V/Z, Alt+F4,
+- **zrzut ekranu** komputera na telefon (z zapisem w Obrazy/NFC Start); przy pierwszym razie GNOME może zapytać o zgodę,
+- **zablokuj, uśpij, restart, wyłącz** (z potwierdzeniem).
+
+Mysz i klawiatura działają przez wirtualne urządzenie `/dev/uinput`; `install.sh` daje do niego dostęp tylko osobie zalogowanej przy komputerze (reguła udev `uaccess`). Wymaga ponownego uruchomienia `install.sh` (agent 0.5.0) i ponownego zalogowania.
+
+## 8. Kafelek, widżet, historia
+
+- **Kafelek w szybkich ustawieniach**: rozwiń szybkie ustawienia → ołówek → przeciągnij **NFC Start**. Uruchamia setup wybrany w edycji setupu przyciskiem **Ustaw na kafelek** (domyślnie pierwszy).
+- **Widżet**: przytrzymaj ekran główny → Widżety → NFC Start. Przyciski pierwszych 4 setupów.
+- **Historia**: zakładka Komputer → **HISTORIA URUCHOMIEŃ** – kiedy, skąd (chip, aplikacja, kafelek, widżet) i z jakim wynikiem.
+
+## 9. Zapis chipa NFC
 
 1. Otwórz setup → **Zapisz ten setup na chipie NFC**.
 2. Przyłóż chip do tyłu telefonu i przytrzymaj, aż pojawi się „Zapisano chip”.
@@ -129,7 +154,7 @@ Na chipie zapisywany jest adres `nfcstart://run/<id_setupu>` (rekord NDEF URI) i
 
 Test bez chipa (z komputera, przez adb): `adb shell am start -a android.intent.action.VIEW -d nfcstart://run/<id>`. Test bez telefonu: `nfc-start run <id>`.
 
-## 7. Wake-on-LAN (opcjonalnie)
+## 10. Wake-on-LAN (opcjonalnie)
 
 Zakładka **Komputer** → wpisz adres MAC (wypełnia się z kodu QR) → **Budź komputer przed poleceniem**. Gdy komputer nie odpowiada, telefon wysyła pakiet budzący i ponawia polecenie co 10, 20, 30... sekund (do 10 prób). WoL trzeba włączyć w BIOS/UEFI i zwykle działa tylko po kablu Ethernet.
 

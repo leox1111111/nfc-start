@@ -61,7 +61,7 @@ plus rekord AAR (Android Application Record) z nazwą pakietu `io.github.leox111
 |---|---|
 | `id` | identyfikator setupu, zapisywany na chipie |
 | `name` | nazwa, do 100 znaków |
-| `steps[].kind` | typ kroku: `app` (domyślny, gdy pola brak) albo akcja: `open_folder`, `open_file`, `volume`, `mute`, `unmute`, `brightness`, `wallpaper`, `theme`, `audio_output`, `music`, `lock` |
+| `steps[].kind` | typ kroku: `app` (domyślny, gdy pola brak) albo akcja: `open_folder`, `open_file`, `volume`, `mute`, `unmute`, `brightness`, `wallpaper`, `theme`, `audio_output`, `music`, `lock`, `suspend`, `poweroff`, `reboot` |
 | `steps[].app_id` | dla `app`: id pliku `.desktop` (np. `firefox_firefox.desktop`); dla akcji puste |
 | `steps[].app_name` | nazwa do wyświetlenia |
 | `steps[].arg` | `app`: opcjonalny adres lub plik (tylko gdy `Exec` ma `%u/%U/%f/%F`, nigdy przez powłokę); `volume`/`brightness`: 0–100; `theme`: `dark`/`light`; foldery, pliki, tapeta: ścieżka (`~` dozwolone); `audio_output`: nazwa lub opis wyjścia; `music`: nazwa playlisty Leox Player |
@@ -98,6 +98,36 @@ Treść: surowe bajty pliku (`Content-Type: application/octet-stream`, z `Conten
 ```json
 {"saved": "/home/leo/Pobrane/NFC Start/zdjecie.jpg", "name": "zdjecie.jpg", "size": 2483921}
 ```
+
+### `POST /control` i `GET /control/ws` (pilot)
+
+Jedno polecenie JSON (POST) albo wiele przez WebSocket (te same obiekty, odpowiedź tylko przy błędzie):
+
+| Polecenie | Przykład |
+|---|---|
+| ruch myszy | `{"t":"move","dx":12,"dy":-4}` (maks. 400 px) |
+| przewijanie | `{"t":"scroll","dy":-2}` |
+| klik | `{"t":"click","b":"left","double":false}` (`left`/`right`/`middle`) |
+| klawisz | `{"t":"key","k":"enter"}` (`enter`, `backspace`, `esc`, `tab`, strzałki…) |
+| skrót | `{"t":"shortcut","k":"alt_tab"}` (`alt_tab`, `alt_f4`, `ctrl_c`, `ctrl_v`, `ctrl_z`, `super`…) |
+| tekst | `{"t":"text","s":"Cześć"}` (maks. 500 znaków) |
+| muzyka | `{"t":"media","c":"play-pause"}` (`next`, `previous`, `stop`) |
+| głośność | `{"t":"volume","c":"up"}` (`down`, `mute`) |
+| zasilanie | `{"t":"power","c":"suspend"}` (`lock`, `reboot`, `poweroff`) |
+
+Odpowiedź POST: `{"ok": true, "message": "OK"}` (409 przy błędzie).
+
+### `GET /screenshot`
+
+PNG ekranu (robi go proces sesji przez xdg-desktop-portal). 409 – nikt nie jest zalogowany, 504 – brak odpowiedzi w 25 s.
+
+### `GET /outbox`, `GET /outbox/<id>`, `DELETE /outbox/<id>`
+
+Pliki czekające na telefon (`nfc-start send`). Lista: `{"files":[{"id":"…","name":"…","size":123,"time":…}]}`. Telefon pobiera plik i usuwa go ze skrzynki.
+
+### `GET /history?limit=100`
+
+`{"history":[{"id":"…","time":…,"setup":"Praca","action":"run","source":"nfc","state":"done","errors":0}]}`. `state`: `received` (w kolejce), `done`, `errors`, `cancelled`.
 
 ### `GET /audio-outputs`
 
@@ -141,7 +171,7 @@ Jeśli `setup` jest podany, agent zapisuje go przed uruchomieniem (polecenie dzi
 
 Koniec pracy – ta sama treść i odpowiedź co `/run`. Komputer pokazuje okno z odliczaniem i zamyka aplikacje (`app`) oraz muzykę (`music`) z setupu, w odwrotnej kolejności.
 
-`GET /status` od 0.2.0 zawiera też `"features": ["actions", "stop", "audio_outputs", "music", "upload"]`; starsze agenty nie mają tego pola.
+`GET /status` od 0.2.0 zawiera też `"features": ["actions", "stop", "audio_outputs", "music", "upload", "locked", "control", "screenshot", "outbox", "history", "power"]`; starsze agenty nie mają tego pola.
 
 ## Kolejka
 
