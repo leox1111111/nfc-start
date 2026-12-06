@@ -159,3 +159,16 @@ class LockedModeTest {
         assertTrue(out.contains("\"locked\":\"run\""))
     }
 }
+
+class HistoryJsonTest {
+    @Test
+    fun parsesAgentHistory() {
+        val json = """{"history": [{"id": "a1", "time": 1796500000.5, "setup": "Praca", "action": "stop",
+            "source": "nfc", "state": "errors", "errors": 2, "hidden": true, "finished": 1.0, "setup_id": "x"}]}"""
+        val e = AppJson.decodeFromString(io.github.leox1111111.nfcstart.model.HistoryList.serializer(), json).history[0]
+        assertEquals("błędy: 2", e.stateLabel())
+        assertTrue(e.hidden)
+        val s = io.github.leox1111111.nfcstart.model.StepKind
+        assertEquals("Uśpij komputer", Step(kind = s.SUSPEND).label())
+    }
+}

@@ -357,6 +357,10 @@ fun EditSetupScreen(
                         onClick = { if (save()) showWrite = true },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Zapisz ten setup na chipie NFC") }
+                    TextButton(
+                        onClick = { if (save()) vm.setQuickSetup(current()) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Ustaw na kafelek w szybkich ustawieniach") }
                     if (saved) {
                         TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) {
                             Text("Usuń setup", color = MaterialTheme.colorScheme.error)

@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">NFC Start</string>
     <string name="channel_sending">Wysyłanie poleceń</string>
+    <string name="widget_description">Przyciski setupów NFC Start</string>
+    <string name="tile_label">NFC Start</string>
 </resources>

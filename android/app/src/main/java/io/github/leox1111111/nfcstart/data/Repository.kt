@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.leox1111111.nfcstart.model.Computer
 import io.github.leox1111111.nfcstart.model.Setup
+import io.github.leox1111111.nfcstart.shortcuts.SetupsWidget
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -25,7 +26,8 @@ val AppJson = Json {
 
 /** Setupy i dane komputera trzymane lokalnie (DataStore). */
 class Repository(context: Context) {
-    private val store = context.applicationContext.dataStore
+    private val appContext = context.applicationContext
+    private val store = appContext.dataStore
 
     private object Keys {
         val SETUPS = stringPreferencesKey("setups_json")
@@ -35,6 +37,7 @@ class Repository(context: Context) {
         val NAME = stringPreferencesKey("name")
         val MAC = stringPreferencesKey("mac")
         val WOL = booleanPreferencesKey("wol")
+        val QUICK = stringPreferencesKey("quick_setup")
     }
 
     private val listSerializer = ListSerializer(Setup.serializer())
@@ -64,6 +67,20 @@ class Repository(context: Context) {
 
     suspend fun saveSetups(list: List<Setup>) {
         store.edit { it[Keys.SETUPS] = AppJson.encodeToString(listSerializer, list) }
+        runCatching { SetupsWidget.refresh(appContext, list) }
+    }
+
+    /** Setup pod kafelkiem w szybkich ustawieniach (domyślnie pierwszy na liście). */
+    suspend fun quickSetup(): Setup? {
+        val id = store.data.first()[Keys.QUICK]
+        val list = currentSetups()
+        return list.firstOrNull { it.id == id } ?: list.firstOrNull()
+    }
+
+    val quickSetupId: Flow<String?> = store.data.map { it[Keys.QUICK] }
+
+    suspend fun setQuickSetup(id: String) {
+        store.edit { it[Keys.QUICK] = id }
     }
 
     suspend fun upsert(setup: Setup) {

@@ -10,6 +10,7 @@ import io.github.leox1111111.nfcstart.model.Computer
 import io.github.leox1111111.nfcstart.model.Setup
 import io.github.leox1111111.nfcstart.net.AgentClient
 import io.github.leox1111111.nfcstart.model.AudioOutput
+import io.github.leox1111111.nfcstart.model.HistoryEntry
 import io.github.leox1111111.nfcstart.model.MusicInfo
 import io.github.leox1111111.nfcstart.net.AgentRejected
 import io.github.leox1111111.nfcstart.net.UpdateChecker
@@ -60,6 +61,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _update = MutableStateFlow<UpdateInfo?>(null)
     val update = _update.asStateFlow()
     private var lastUpdateCheck = 0L
+
+    val quickSetupId: StateFlow<String?> =
+        repo.quickSetupId.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _history = MutableStateFlow<List<HistoryEntry>?>(null)
+    val history = _history.asStateFlow()
+
+    fun setQuickSetup(setup: Setup) {
+        viewModelScope.launch {
+            repo.setQuickSetup(setup.id)
+            _message.value = "Kafelek uruchomi: ${setup.name}. Dodaj go: rozwiń szybkie ustawienia → ołówek."
+        }
+    }
+
+    fun loadHistory() {
+        viewModelScope.launch {
+            _history.value = null
+            val c = repo.currentComputer()
+            _history.value = runCatching { AgentClient(c).history() }.getOrElse {
+                _message.value = "Nie pobrano historii: ${errorText(it)}"
+                emptyList()
+            }
+        }
+    }
 
     private val _message = MutableStateFlow<String?>(null)
     val message = _message.asStateFlow()

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:orientation="vertical"
+    android:padding="10dp">
+
+    <TextView
+        android:id="@+id/widget_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:text="// NFC_START"
+        android:textColor="#FF2BD6"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/widget_empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:paddingTop="6dp"
+        android:text="Dodaj setup w aplikacji"
+        android:textColor="#7A8BB0"
+        android:visibility="gone" />
+
+    <TextView android:id="@+id/widget_btn0" style="@style/WidgetButton" />
+    <TextView android:id="@+id/widget_btn1" style="@style/WidgetButton" />
+    <TextView android:id="@+id/widget_btn2" style="@style/WidgetButton" />
+    <TextView android:id="@+id/widget_btn3" style="@style/WidgetButton" />
+</LinearLayout>

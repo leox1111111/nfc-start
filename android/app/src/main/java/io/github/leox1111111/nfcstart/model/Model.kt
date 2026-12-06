@@ -22,7 +22,8 @@ data class Step(
         StepKind.APP -> appName.ifBlank { appId }
         StepKind.VOLUME, StepKind.BRIGHTNESS -> "${StepKind.label(kind)} $arg%"
         StepKind.THEME -> if (arg == "dark") "Motyw ciemny" else "Motyw jasny"
-        StepKind.MUTE, StepKind.UNMUTE, StepKind.LOCK -> StepKind.label(kind)
+        StepKind.MUTE, StepKind.UNMUTE, StepKind.LOCK, StepKind.SUSPEND, StepKind.POWEROFF, StepKind.REBOOT ->
+            StepKind.label(kind)
         else -> "${StepKind.label(kind)}: $arg"
     }
 }
@@ -41,6 +42,9 @@ object StepKind {
     const val AUDIO_OUTPUT = "audio_output"
     const val MUSIC = "music"
     const val LOCK = "lock"
+    const val SUSPEND = "suspend"
+    const val POWEROFF = "poweroff"
+    const val REBOOT = "reboot"
 
     /** Akcje w kolejności wyświetlania w menu "Dodaj akcję". */
     val ACTIONS = listOf(
@@ -55,6 +59,9 @@ object StepKind {
         WALLPAPER to "Tapeta",
         THEME to "Motyw ciemny/jasny",
         LOCK to "Zablokuj ekran",
+        SUSPEND to "Uśpij komputer",
+        POWEROFF to "Wyłącz komputer",
+        REBOOT to "Uruchom ponownie",
     )
 
     fun label(kind: String): String = ACTIONS.firstOrNull { it.first == kind }?.second ?: "Aplikacja"
@@ -125,6 +132,37 @@ data class AudioOutput(val name: String, val description: String = "")
 
 @Serializable
 data class AudioOutputList(val outputs: List<AudioOutput> = emptyList())
+
+@Serializable
+data class HistoryEntry(
+    val id: String = "",
+    val time: Double = 0.0,
+    val setup: String = "",
+    val action: String = "run",
+    val source: String = "",
+    val state: String = "received",
+    val errors: Int = 0,
+    val hidden: Boolean = false,
+) {
+    fun stateLabel(): String = when (state) {
+        "done" -> "OK"
+        "errors" -> "błędy: $errors"
+        "cancelled" -> "anulowano"
+        else -> "w kolejce"
+    }
+}
+
+@Serializable
+data class HistoryList(val history: List<HistoryEntry> = emptyList())
+
+@Serializable
+data class OutboxFile(val id: String, val name: String, val size: Long = 0, val time: Double = 0.0)
+
+@Serializable
+data class OutboxList(val files: List<OutboxFile> = emptyList())
+
+@Serializable
+data class ControlResult(val ok: Boolean = false, val message: String = "")
 
 @Serializable
 data class MusicInfo(val installed: Boolean = false, val playlists: List<String> = emptyList())

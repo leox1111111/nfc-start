@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.leox1111111.nfcstart.files.DownloadWorker
 import io.github.leox1111111.nfcstart.ui.NfcStartApp
 
 class MainActivity : ComponentActivity() {
@@ -40,6 +41,9 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         vm.checkConnection()
         vm.checkUpdate()
+        // Pliki wysłane z komputera ("Wyślij na telefon")
+        DownloadWorker.checkNow(this)
+        DownloadWorker.schedule(this)
     }
 }
 

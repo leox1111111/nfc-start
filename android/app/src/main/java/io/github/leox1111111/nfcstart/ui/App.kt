@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -25,6 +26,7 @@ import io.github.leox1111111.nfcstart.MainViewModel
 
 private const val TAB_SETUPS = "setups"
 private const val TAB_COMPUTER = "computer"
+private const val TAB_PILOT = "pilot"
 private const val NEW_SETUP = "__new__"
 
 @Composable
@@ -64,6 +66,12 @@ fun NfcStartApp(vm: MainViewModel) {
                     label = { Text("Setupy") },
                 )
                 NavigationBarItem(
+                    selected = tab == TAB_PILOT,
+                    onClick = { tab = TAB_PILOT },
+                    icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                    label = { Text("Pilot") },
+                )
+                NavigationBarItem(
                     selected = tab == TAB_COMPUTER,
                     onClick = { tab = TAB_COMPUTER },
                     icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
@@ -75,6 +83,7 @@ fun NfcStartApp(vm: MainViewModel) {
         val modifier = Modifier.padding(padding)
         when (tab) {
             TAB_COMPUTER -> ComputerScreen(vm, modifier)
+            TAB_PILOT -> PilotScreen(vm, modifier)
             else -> SetupsScreen(
                 vm = vm,
                 modifier = modifier,

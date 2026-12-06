@@ -73,6 +73,42 @@
             </intent-filter>
         </activity>
 
+        <!-- Kafelek w szybkich ustawieniach -->
+        <service
+            android:name=".shortcuts.SetupTile"
+            android:exported="true"
+            android:icon="@drawable/ic_launcher_foreground"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Widżet z przyciskami setupów -->
+        <receiver
+            android:name=".shortcuts.SetupsWidget"
+            android:exported="false"
+            android:label="NFC Start">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/setups_widget_info" />
+        </receiver>
+
+        <!-- Udostępnianie odebranych plików (Android 8–9) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Wysyłanie dużych plików w tle (WorkManager jako usługa pierwszoplanowa). -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

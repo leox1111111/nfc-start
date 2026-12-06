@@ -11,7 +11,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,6 +54,8 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
     val computer by vm.computer.collectAsState()
     val connection by vm.connection.collectAsState()
     var manual by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
+    val history by vm.history.collectAsState()
     var mac by remember(computer.mac) { mutableStateOf(computer.mac) }
 
     LaunchedEffect(Unit) { vm.checkConnection() }
@@ -119,6 +129,11 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
             Text("Wklej kod parowania ręcznie")
         }
 
+        if (computer.isPaired) {
+            OutlinedButton(onClick = { showHistory = true; vm.loadHistory() }, modifier = Modifier.fillMaxWidth()) {
+                Text("HISTORIA URUCHOMIEŃ")
+            }
+        }
         OutlinedButton(onClick = { vm.checkUpdate(manual = true) }, modifier = Modifier.fillMaxWidth()) {
             Text("Sprawdź aktualizację aplikacji (v${BuildConfig.VERSION_NAME})")
         }
@@ -164,6 +179,39 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
         }
     }
 
+    if (showHistory) {
+        AlertDialog(
+            onDismissRequest = { showHistory = false },
+            title = { Text("Historia") },
+            text = {
+                val list = history
+                when {
+                    list == null -> CircularProgressIndicator()
+                    list.isEmpty() -> Text("Brak wpisów.")
+                    else -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        items(list, key = { it.id }) { e ->
+                            val time = SimpleDateFormat("dd.MM HH:mm", Locale("pl")).format(Date((e.time * 1000).toLong()))
+                            Column(Modifier.padding(vertical = 6.dp)) {
+                                Text(
+                                    "${if (e.action == "stop") "KONIEC" else "START"}  ${e.setup}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (e.action == "stop") Neon.Magenta else Neon.Cyan,
+                                )
+                                Text(
+                                    "$time · ${sourceLabel(e.source)} · ${e.stateLabel()}" + if (e.hidden) " · w tle" else "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (e.state == "errors") Neon.Red else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Zamknij") } },
+        )
+    }
+
     if (manual) {
         var text by remember { mutableStateOf("") }
         AlertDialog(
@@ -186,4 +234,13 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
             dismissButton = { TextButton(onClick = { manual = false }) { Text("Anuluj") } },
         )
     }
+}
+
+private fun sourceLabel(source: String): String = when (source) {
+    "nfc" -> "chip NFC"
+    "app" -> "aplikacja"
+    "tile" -> "kafelek"
+    "widget" -> "widżet"
+    "cli" -> "komputer"
+    else -> source
 }

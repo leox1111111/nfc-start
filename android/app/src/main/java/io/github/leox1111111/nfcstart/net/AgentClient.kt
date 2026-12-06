@@ -6,7 +6,13 @@ import io.github.leox1111111.nfcstart.model.AppInfo
 import io.github.leox1111111.nfcstart.model.AppList
 import io.github.leox1111111.nfcstart.model.AudioOutput
 import io.github.leox1111111.nfcstart.model.AudioOutputList
+import io.github.leox1111111.nfcstart.model.ControlResult
+import io.github.leox1111111.nfcstart.model.HistoryEntry
+import io.github.leox1111111.nfcstart.model.HistoryList
 import io.github.leox1111111.nfcstart.model.MusicInfo
+import io.github.leox1111111.nfcstart.model.OutboxFile
+import io.github.leox1111111.nfcstart.model.OutboxList
+import kotlinx.serialization.json.JsonObject
 import io.github.leox1111111.nfcstart.model.Computer
 import io.github.leox1111111.nfcstart.model.Setup
 import io.github.leox1111111.nfcstart.model.SetupList
@@ -80,6 +86,50 @@ class AgentClient(private val computer: Computer, timeoutSeconds: Long = 6) {
 
     suspend fun audioOutputs(): List<AudioOutput> =
         AppJson.decodeFromString(AudioOutputList.serializer(), call("GET", "/audio-outputs")).outputs
+
+    suspend fun history(limit: Int = 100): List<HistoryEntry> =
+        AppJson.decodeFromString(HistoryList.serializer(), call("GET", "/history?limit=$limit")).history
+
+    suspend fun outbox(): List<OutboxFile> =
+        AppJson.decodeFromString(OutboxList.serializer(), call("GET", "/outbox")).files
+
+    suspend fun deleteOutbox(id: String) {
+        call("DELETE", "/outbox/$id")
+    }
+
+    /** Polecenie pilota, np. {"t":"media","c":"next"}. Błąd zwraca agent w polu message. */
+    suspend fun control(msg: JsonObject): ControlResult = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(computer.baseUrl + "/control")
+            .header("Authorization", "Bearer ${computer.token}")
+            .post(msg.toString().toRequestBody(jsonType))
+            .build()
+        http.newCall(request).execute().use { resp ->
+            if (resp.code == 401) throw AgentRejected(401, "zły token")
+            if (resp.code == 404) throw AgentRejected(404, "agent wymaga aktualizacji")
+            runCatching { AppJson.decodeFromString(ControlResult.serializer(), resp.body?.string().orEmpty()) }
+                .getOrDefault(ControlResult(resp.isSuccessful, "HTTP ${resp.code}"))
+        }
+    }
+
+    /** Zrzut ekranu jako PNG. */
+    suspend fun screenshot(): ByteArray = withContext(Dispatchers.IO) {
+        val slow = http.newBuilder().readTimeout(30, TimeUnit.SECONDS).callTimeout(40, TimeUnit.SECONDS).build()
+        val request = Request.Builder()
+            .url(computer.baseUrl + "/screenshot")
+            .header("Authorization", "Bearer ${computer.token}")
+            .build()
+        slow.newCall(request).execute().use { resp ->
+            val body = resp.body?.bytes() ?: ByteArray(0)
+            if (!resp.isSuccessful) {
+                val msg = runCatching {
+                    (AppJson.parseToJsonElement(String(body)) as? JsonObject)?.get("error")?.toString()?.trim('"')
+                }.getOrNull() ?: "HTTP ${resp.code}"
+                throw AgentRejected(resp.code, msg)
+            }
+            body
+        }
+    }
 
     suspend fun music(): MusicInfo = AppJson.decodeFromString(MusicInfo.serializer(), call("GET", "/music/playlists"))
 }
