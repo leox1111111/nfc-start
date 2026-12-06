@@ -125,8 +125,12 @@ if command -v ufw >/dev/null && sudo ufw status | grep -q "Status: active"; then
   done
 fi
 
-# Jeśli instalujesz z sesji graficznej, uruchom proces sesji od razu.
-if [[ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]] && ! pgrep -u "$USER" -f "nfc_start session" >/dev/null; then
+# Stary proces sesji trzyma w pamięci poprzednią wersję kodu – zawsze go wymieniamy.
+pkill -u "$USER" -f "nfc_start session" 2>/dev/null || true
+sleep 0.5
+# Jeśli instalujesz z sesji graficznej, uruchom nowy proces sesji od razu
+# (inaczej wystartuje z autostartu przy następnym logowaniu).
+if [[ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]]; then
   nohup "$BIN" session >/dev/null 2>&1 &
 fi
 
