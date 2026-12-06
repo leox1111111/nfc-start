@@ -257,6 +257,11 @@ def execute(step: dict) -> tuple[bool, str]:
             return set_audio_output(arg)
         if kind == "music":
             return play_music(arg, bool(step.get("shuffle")))
+        if kind == "lock":
+            from . import session
+
+            ok = session.lock_session(session.current_session_id())
+            return ok, "ekran zablokowany" if ok else "nie udało się zablokować ekranu"
     except (ValueError, OSError) as exc:
         return False, str(exc)
     return False, f"nieznana akcja {kind}"

@@ -30,7 +30,12 @@ KINDS = {
     "theme": "Motyw ciemny/jasny",
     "audio_output": "Wyjście audio",
     "music": "Muzyka (Leox Player)",
+    "lock": "Zablokuj ekran",
 }
+# Co robić, gdy ekran komputera jest zablokowany:
+# wait – czekać na odblokowanie hasłem; run – uruchomić za ekranem blokady (bez odblokowania);
+# unlock – odblokować na czas setupu i zablokować z powrotem.
+LOCKED_MODES = {"wait", "run", "unlock"}
 PATH_KINDS = {"open_folder", "open_file", "wallpaper"}
 PERCENT_KINDS = {"volume", "brightness"}
 THEMES = {"dark", "light"}
@@ -45,7 +50,7 @@ def _validate_arg(kind: str, arg: str, n: int) -> str:
         return str(int(arg))
     if kind == "theme" and arg not in THEMES:
         raise SetupError(f"krok {n}: motyw dark albo light")
-    if kind in {"mute", "unmute"}:
+    if kind in {"mute", "unmute", "lock"}:
         return ""
     return arg.strip()
 
@@ -120,7 +125,10 @@ def validate_setup(data: object) -> dict:
     updated = data.get("updated_at", 0)
     if not isinstance(updated, (int, float)) or isinstance(updated, bool):
         updated = 0
-    return {"id": sid, "name": name.strip(), "steps": steps, "updated_at": updated}
+    locked = data.get("locked") or "wait"
+    if locked not in LOCKED_MODES:
+        raise SetupError("pole locked: wait, run albo unlock")
+    return {"id": sid, "name": name.strip(), "steps": steps, "updated_at": updated, "locked": locked}
 
 
 def validate_setups(data: object) -> list[dict]:

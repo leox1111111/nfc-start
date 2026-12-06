@@ -170,6 +170,10 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self.connect("close-request", self._on_close_request)
         self._update_count()
 
+    def run_hidden(self) -> None:
+        """Ekran zablokowany, tryb "w tle": bez okna i odliczania, od razu kroki."""
+        self._start()
+
     def show_and_count(self) -> None:
         self.present()
         GLib.timeout_add(300, lambda: (_keep_above(self.win_title), False)[1])
@@ -302,23 +306,52 @@ class SessionApp(Gtk.Application):
         if not self.pending:
             cfg = Config.load()
             self.pending = queue.pop_all(queue_path(), ttl_seconds=cfg.queue_ttl_hours * 3600)
-        if self.pending and not session.session_locked(os.environ.get("XDG_SESSION_ID")):
-            item = self.pending.pop(0)
-            self._show(item["setup"], item.get("action", "run"))
+        if self.pending:
+            sid = session.current_session_id()
+            item = self.pending[0]
+            setup, action = item["setup"], item.get("action", "run")
+            mode = setup.get("locked", "wait")
+            if not session.session_locked(sid):
+                self.pending.pop(0)
+                self._show(setup, action)
+            elif mode == "run":
+                self.pending.pop(0)
+                log.info("Ekran zablokowany – %s '%s' w tle, bez odblokowania", action, setup["name"])
+                self._show(setup, action, hidden=True)
+            elif mode == "unlock":
+                self.pending.pop(0)
+                if session.unlock_session(sid):
+                    log.info("Odblokowano ekran na czas setupu '%s'", setup["name"])
+                    self._show(setup, action, relock_session=sid)
+                else:
+                    log.warning("Nie udało się odblokować ekranu – '%s' w tle", setup["name"])
+                    self._show(setup, action, hidden=True)
+            # mode == "wait": polecenie czeka, aż ktoś odblokuje ekran hasłem
             return True
         if not self.pending and _code_changed():
             log.info("Nowa wersja agenta – restart procesu sesji")
             os.execv(sys.executable, [sys.executable, "-m", "nfc_start", "session"])
         return True
 
-    def _show(self, setup: dict, action: str = "run") -> None:
+    def _show(self, setup: dict, action: str = "run", hidden: bool = False,
+              relock_session: str | None = None) -> None:
         cfg = Config.load()
 
         def done():
             self.window = None
+            if relock_session:
+                def relock():
+                    ok = session.lock_session(relock_session)
+                    log.info("Ponowna blokada ekranu: %s", "OK" if ok else "błąd")
+                    return False
+
+                GLib.timeout_add_seconds(max(int(cfg.relock_seconds), 0), relock)
 
         self.window = ConfigWindow(self, setup, max(cfg.countdown_seconds, 1), done, action)
-        self.window.show_and_count()
+        if hidden:
+            self.window.run_hidden()
+        else:
+            self.window.show_and_count()
 
 
 _START_COMMIT = installed_commit()

@@ -191,3 +191,24 @@ def test_normalize_arg_home(monkeypatch, tmp_path):
     assert normalize_arg("~/plan.pdf") == (str(tmp_path / "plan.pdf"), False)
     assert normalize_arg("plan.pdf") == (str(tmp_path / "plan.pdf"), False)
     assert normalize_arg("notatki") == (str(tmp_path / "notatki"), False)
+
+
+def test_locked_modes_and_lock_step():
+    base = {"id": "a", "name": "A", "steps": [step("lock", "x")]}
+    s = validate_setup(base)
+    assert s["locked"] == "wait"  # stare setupy: czekaj na odblokowanie
+    assert s["steps"][0]["arg"] == ""
+    assert describe_step(s["steps"][0]) == "Zablokuj ekran"
+    for mode in ("run", "unlock"):
+        assert validate_setup({**base, "locked": mode})["locked"] == mode
+    with pytest.raises(SetupError):
+        validate_setup({**base, "locked": "zawsze"})
+
+
+def test_current_session_id(monkeypatch):
+    from nfc_start import session
+    monkeypatch.setenv("XDG_SESSION_ID", "7")
+    assert session.current_session_id() == "7"
+    monkeypatch.delenv("XDG_SESSION_ID")
+    monkeypatch.setattr(session, "graphical_sessions", lambda: ["3"])
+    assert session.current_session_id() == "3"

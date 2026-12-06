@@ -58,6 +58,8 @@ class Config:
     countdown_seconds: int = 5
     # Folder na pliki z telefonu; puste = ~/Pobrane/NFC Start (wg xdg-user-dir).
     upload_dir: str = ""
+    # Tryb "odblokuj na chwilę": po ilu sekundach od zamknięcia okna setupu zablokować ekran.
+    relock_seconds: int = 5
 
     @classmethod
     def load(cls, path: Path | None = None) -> Config:
