@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import ipaddress
+import json
 import logging
 import socket
 import time
@@ -14,8 +15,8 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import __version__, actions, desktop, files, queue, session
-from .config import Config, config_path, heartbeat_path, queue_path, setups_path
+from . import __version__, actions, control, desktop, files, history, queue, screenshot, session
+from .config import Config, config_path, heartbeat_path, queue_path, setups_path, state_dir
 from .setups import ID_RE, SetupError, SetupStore, validate_setup, validate_setups
 
 log = logging.getLogger("nfc_start.server")
@@ -27,7 +28,8 @@ FAILED_AUTH_LIMIT = 10
 FAILED_AUTH_WINDOW = 600.0
 MAX_BODY = 512 * 1024
 # Telefon sprawdza, co umie agent (starsze wersje nie mają tego pola).
-FEATURES = ["actions", "stop", "audio_outputs", "music", "upload"]
+FEATURES = ["actions", "stop", "audio_outputs", "music", "upload", "locked", "control", "screenshot",
+            "outbox", "history", "power"]
 
 
 def is_local_address(host: str | None) -> bool:
@@ -190,7 +192,9 @@ async def _command(request: web.Request, action: str) -> web.Response:
     setup = store.get(setup_id)
     if setup is None:
         return _json_error(404, "nie ma takiego setupu – zsynchronizuj setupy")
-    queue.push(request.app["queue"], setup, source=source, action=action)
+    item = queue.push(request.app["queue"], setup, source=source, action=action)
+    history.add(request.app["history"], {"id": item["id"], "state": "received", "setup": setup["name"],
+                                         "setup_id": setup["id"], "action": action, "source": source})
     status = await asyncio.get_running_loop().run_in_executor(None, _status, request.app)
     log.info("Polecenie %s '%s' (%s), zalogowany=%s",
              action, setup["name"], source, status["logged_in"])
@@ -245,6 +249,86 @@ async def post_upload(request: web.Request) -> web.Response:
     return web.json_response({"saved": str(target), "name": target.name, "size": written})
 
 
+async def post_control(request: web.Request) -> web.Response:
+    try:
+        msg = await request.json()
+    except ValueError:
+        return _json_error(400, "nieprawidłowy JSON")
+    if not isinstance(msg, dict):
+        return _json_error(400, "oczekiwano obiektu")
+    ok, text = await asyncio.get_running_loop().run_in_executor(None, request.app["control"], msg)
+    if msg.get("t") == "power":
+        log.info("Pilot: zasilanie %s -> %s", msg.get("c"), text)
+    return web.json_response({"ok": ok, "message": text}, status=200 if ok else 409)
+
+
+async def control_ws(request: web.Request) -> web.WebSocketResponse:
+    """Touchpad i klawiatura: wiele małych poleceń bez nawiązywania połączenia za każdym razem."""
+    ws = web.WebSocketResponse(heartbeat=20, max_msg_size=64 * 1024)
+    await ws.prepare(request)
+    log.info("Pilot połączony: %s", request.remote)
+    loop = asyncio.get_running_loop()
+    async for msg in ws:
+        if msg.type != web.WSMsgType.TEXT:
+            continue
+        try:
+            data = json.loads(msg.data)
+        except ValueError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        ok, text = await loop.run_in_executor(None, request.app["control"], data)
+        if not ok:
+            await ws.send_json({"ok": False, "message": text})
+    log.info("Pilot rozłączony: %s", request.remote)
+    return ws
+
+
+async def get_screenshot(request: web.Request) -> web.StreamResponse:
+    folder = request.app["shots"]
+    if not session.helper_alive(request.app["heartbeat"]):
+        return _json_error(409, "nikt nie jest zalogowany – zrzut niedostępny")
+    screenshot.cleanup(folder)
+    rid = screenshot.request(folder)
+    for _ in range(100):  # do 25 s
+        await asyncio.sleep(0.25)
+        res = screenshot.result(rid, folder)
+        if res is None:
+            continue
+        kind, value = res
+        if kind == "err":
+            return _json_error(500, str(value))
+        data = value.read_bytes()
+        value.unlink(missing_ok=True)
+        return web.Response(body=data, content_type="image/png")
+    (folder / f"{rid}.req").unlink(missing_ok=True)
+    return _json_error(504, "komputer nie zrobił zrzutu w czasie")
+
+
+async def get_outbox(request: web.Request) -> web.Response:
+    return web.json_response({"files": files.outbox_list(request.app["outbox"])})
+
+
+async def get_outbox_file(request: web.Request) -> web.StreamResponse:
+    path = files.outbox_path(request.match_info["fid"], request.app["outbox"])
+    if path is None:
+        return _json_error(404, "nie ma takiego pliku")
+    return web.FileResponse(path, headers={"Content-Type": "application/octet-stream"})
+
+
+async def delete_outbox_file(request: web.Request) -> web.Response:
+    ok = files.outbox_remove(request.match_info["fid"], request.app["outbox"])
+    return web.json_response({"ok": ok}, status=200 if ok else 404)
+
+
+async def get_history(request: web.Request) -> web.Response:
+    try:
+        limit = int(request.query.get("limit", "100"))
+    except ValueError:
+        limit = 100
+    return web.json_response({"history": history.read(request.app["history"], limit)})
+
+
 async def get_audio_outputs(request: web.Request) -> web.Response:
     outputs = await asyncio.get_running_loop().run_in_executor(None, request.app["audio_outputs"])
     return web.json_response({"outputs": outputs})
@@ -269,6 +353,8 @@ def create_app(
     audio_outputs=None,
     upload_dir=None,
     max_upload: int = files.MAX_UPLOAD,
+    control_handler=None,
+    state: Path | None = None,
 ) -> web.Application:
     app = web.Application(middlewares=[security_middleware], client_max_size=MAX_BODY)
     app["tokens"] = TokenSource(config_file or config_path())
@@ -282,6 +368,11 @@ def create_app(
     app["audio_outputs"] = audio_outputs or actions.list_audio_outputs
     app["upload_dir"] = upload_dir or (lambda: files.upload_dir(app["tokens"].config().upload_dir))
     app["max_upload"] = max_upload
+    app["control"] = control_handler or control.handle
+    base = state or state_dir()
+    app["history"] = base / "history.jsonl"
+    app["shots"] = base / "shots"
+    app["outbox"] = base / "outbox"
     app.router.add_get("/apps", get_apps)
     app.router.add_get("/setups", get_setups)
     app.router.add_put("/setups", put_setups)
@@ -289,6 +380,13 @@ def create_app(
     app.router.add_post("/stop/{setup_id}", post_stop)
     app.router.add_get("/audio-outputs", get_audio_outputs)
     app.router.add_post("/upload", post_upload)
+    app.router.add_post("/control", post_control)
+    app.router.add_get("/control/ws", control_ws)
+    app.router.add_get("/screenshot", get_screenshot)
+    app.router.add_get("/outbox", get_outbox)
+    app.router.add_get("/outbox/{fid}", get_outbox_file)
+    app.router.add_delete("/outbox/{fid}", delete_outbox_file)
+    app.router.add_get("/history", get_history)
     app.router.add_get("/music/playlists", get_music)
     app.router.add_get("/status", get_status)
     return app

@@ -31,6 +31,9 @@ KINDS = {
     "audio_output": "Wyjście audio",
     "music": "Muzyka (Leox Player)",
     "lock": "Zablokuj ekran",
+    "suspend": "Uśpij komputer",
+    "poweroff": "Wyłącz komputer",
+    "reboot": "Uruchom ponownie",
 }
 # Co robić, gdy ekran komputera jest zablokowany:
 # wait – czekać na odblokowanie hasłem; run – uruchomić za ekranem blokady (bez odblokowania);
@@ -50,7 +53,7 @@ def _validate_arg(kind: str, arg: str, n: int) -> str:
         return str(int(arg))
     if kind == "theme" and arg not in THEMES:
         raise SetupError(f"krok {n}: motyw dark albo light")
-    if kind in {"mute", "unmute", "lock"}:
+    if kind in {"mute", "unmute", "lock", "suspend", "poweroff", "reboot"}:
         return ""
     return arg.strip()
 

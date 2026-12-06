@@ -257,6 +257,10 @@ def execute(step: dict) -> tuple[bool, str]:
             return set_audio_output(arg)
         if kind == "music":
             return play_music(arg, bool(step.get("shuffle")))
+        if kind in ("suspend", "poweroff", "reboot"):
+            from . import control
+
+            return control.power(kind)
         if kind == "lock":
             from . import session
 

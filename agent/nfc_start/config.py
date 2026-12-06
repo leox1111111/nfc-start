@@ -40,6 +40,10 @@ def heartbeat_path() -> Path:
     return state_dir() / "session.heartbeat"
 
 
+def history_path() -> Path:
+    return state_dir() / "history.jsonl"
+
+
 def log_path() -> Path:
     return state_dir() / "agent.log"
 

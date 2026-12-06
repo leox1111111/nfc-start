@@ -88,6 +88,24 @@ def cmd_run(args) -> int:
     return 0
 
 
+def cmd_send(args) -> int:
+    """Pliki z komputera na telefon: telefon pobierze je przy najbliższym połączeniu."""
+    from pathlib import Path
+
+    from . import files
+
+    try:
+        added = files.outbox_add([Path(p) for p in args.files])
+    except FileNotFoundError as exc:
+        print(f"Nie ma pliku: {exc}", file=sys.stderr)
+        return 1
+    names = ", ".join(a["name"] for a in added)
+    print(f"Czeka na telefon: {names}")
+    files.notify_text("Wyślę na telefon", f"{names}\nTelefon pobierze pliki, gdy otworzysz NFC Start "
+                                          "albo w ciągu 15 minut przy tej samej sieci Wi-Fi.")
+    return 0
+
+
 def cmd_update(args) -> int:
     from .updater import update
 
@@ -142,6 +160,10 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("stop", help="koniec pracy: zamknij aplikacje setupu")
     p.add_argument("target")
     p.set_defaults(func=cmd_run, action="stop")
+
+    p = sub.add_parser("send", help="wyślij pliki na telefon")
+    p.add_argument("files", nargs="+")
+    p.set_defaults(func=cmd_send)
 
     p = sub.add_parser("update", help="pobierz najnowszą wersję agenta z GitHuba")
     p.add_argument("--force", action="store_true")

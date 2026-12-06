@@ -69,6 +69,16 @@ def unique_path(folder: Path, name: str) -> Path:
     raise FileExistsError(name)
 
 
+def notify_text(title: str, body: str) -> None:
+    if not shutil.which("notify-send"):
+        return
+    try:
+        subprocess.Popen(["notify-send", "-a", "NFC Start", title, body],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
 def notify_received(paths: list[Path]) -> None:
     """Powiadomienie na pulpicie (gdy użytkownik jest zalogowany)."""
     if not paths or not shutil.which("notify-send"):
@@ -82,3 +92,72 @@ def notify_received(paths: list[Path]) -> None:
         )
     except OSError:
         pass
+
+
+# --- pliki z komputera na telefon (skrzynka nadawcza) ------------------------
+
+def outbox_dir() -> Path:
+    from .config import state_dir
+
+    return state_dir() / "outbox"
+
+
+def outbox_add(sources: list[Path], folder: Path | None = None) -> list[dict]:
+    """Kopiuje pliki do skrzynki; telefon pobierze je przy najbliższym połączeniu."""
+    import time
+    import uuid
+
+    folder = folder or outbox_dir()
+    added = []
+    for src in sources:
+        src = Path(src)
+        if not src.is_file():
+            raise FileNotFoundError(str(src))
+        fid = uuid.uuid4().hex[:16]
+        dest_dir = folder / fid
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / safe_filename(src.name)
+        try:
+            os.link(src, dest)  # bez kopiowania, jeśli ten sam dysk
+        except OSError:
+            shutil.copy2(src, dest)
+        (dest_dir / ".time").write_text(str(time.time()))
+        added.append({"id": fid, "name": dest.name, "size": dest.stat().st_size})
+    return added
+
+
+def outbox_list(folder: Path | None = None) -> list[dict]:
+    folder = folder or outbox_dir()
+    items = []
+    if not folder.is_dir():
+        return items
+    for d in sorted(folder.iterdir()):
+        if not d.is_dir():
+            continue
+        files = [f for f in d.iterdir() if f.is_file() and not f.name.startswith(".")]
+        if not files:
+            continue
+        try:
+            t = float((d / ".time").read_text())
+        except (OSError, ValueError):
+            t = d.stat().st_mtime
+        items.append({"id": d.name, "name": files[0].name, "size": files[0].stat().st_size, "time": t})
+    return sorted(items, key=lambda i: i["time"])
+
+
+def outbox_path(fid: str, folder: Path | None = None) -> Path | None:
+    if not re.fullmatch(r"[0-9a-f]{16}", fid or ""):
+        return None
+    d = (folder or outbox_dir()) / fid
+    if not d.is_dir():
+        return None
+    files = [f for f in d.iterdir() if f.is_file() and not f.name.startswith(".")]
+    return files[0] if files else None
+
+
+def outbox_remove(fid: str, folder: Path | None = None) -> bool:
+    path = outbox_path(fid, folder)
+    if path is None:
+        return False
+    shutil.rmtree(path.parent, ignore_errors=True)
+    return True

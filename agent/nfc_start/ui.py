@@ -20,8 +20,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-from . import actions, closer, queue, session  # noqa: E402
-from .config import Config, heartbeat_path, queue_path  # noqa: E402
+from . import actions, closer, history, queue, screenshot, session  # noqa: E402
+from .config import Config, heartbeat_path, history_path, queue_path  # noqa: E402
 from .setups import describe_step  # noqa: E402
 from .updater import installed_commit  # noqa: E402
 
@@ -102,6 +102,7 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self.step_index = 0
         self.errors = 0
         self.closed = False
+        self.cancelled = False
         self.win_title = f"NFC Start: {'koniec ' if self.stop_mode else ''}{setup['name']}"
         self.set_title(self.win_title)
         self.set_default_size(480, -1)
@@ -209,6 +210,8 @@ class ConfigWindow(Gtk.ApplicationWindow):
             self.timer_id = 0
 
     def _on_cancel(self, *_args) -> None:
+        if not self.running:
+            self.cancelled = True
         self._stop_timer()
         log.info("Anulowano setup '%s'", self.setup["name"])
         self._finish()
@@ -285,6 +288,7 @@ class SessionApp(Gtk.Application):
         super().__init__(application_id=APP_ID)
         self.pending: list[dict] = []
         self.window: ConfigWindow | None = None
+        self.shots_started: set[str] = set()
         self.started = False
 
     def do_activate(self) -> None:
@@ -301,6 +305,10 @@ class SessionApp(Gtk.Application):
         hb = heartbeat_path()
         hb.parent.mkdir(parents=True, exist_ok=True)
         hb.touch()
+        for rid in screenshot.pending():
+            if rid not in self.shots_started:
+                self.shots_started.add(rid)
+                screenshot.take(rid)
         if self.window is not None:
             return True
         if not self.pending:
@@ -313,19 +321,19 @@ class SessionApp(Gtk.Application):
             mode = setup.get("locked", "wait")
             if not session.session_locked(sid):
                 self.pending.pop(0)
-                self._show(setup, action)
+                self._show(setup, action, item_id=item.get("id"))
             elif mode == "run":
                 self.pending.pop(0)
                 log.info("Ekran zablokowany – %s '%s' w tle, bez odblokowania", action, setup["name"])
-                self._show(setup, action, hidden=True)
+                self._show(setup, action, hidden=True, item_id=item.get("id"))
             elif mode == "unlock":
                 self.pending.pop(0)
                 if session.unlock_session(sid):
                     log.info("Odblokowano ekran na czas setupu '%s'", setup["name"])
-                    self._show(setup, action, relock_session=sid)
+                    self._show(setup, action, relock_session=sid, item_id=item.get("id"))
                 else:
                     log.warning("Nie udało się odblokować ekranu – '%s' w tle", setup["name"])
-                    self._show(setup, action, hidden=True)
+                    self._show(setup, action, hidden=True, item_id=item.get("id"))
             # mode == "wait": polecenie czeka, aż ktoś odblokuje ekran hasłem
             return True
         if not self.pending and _code_changed():
@@ -334,11 +342,18 @@ class SessionApp(Gtk.Application):
         return True
 
     def _show(self, setup: dict, action: str = "run", hidden: bool = False,
-              relock_session: str | None = None) -> None:
+              relock_session: str | None = None, item_id: str | None = None) -> None:
         cfg = Config.load()
 
         def done():
-            self.window = None
+            win, self.window = self.window, None
+            if item_id and win is not None:
+                state = "cancelled" if win.cancelled else ("errors" if win.errors else "done")
+                try:
+                    history.add(history_path(), {"id": item_id, "state": state, "errors": win.errors,
+                                                 "hidden": hidden})
+                except OSError:
+                    pass
             if relock_session:
                 def relock():
                     ok = session.lock_session(relock_session)

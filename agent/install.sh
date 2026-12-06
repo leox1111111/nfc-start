@@ -19,7 +19,16 @@ PORT="${NFC_START_PORT:-8765}"
 echo "==> Instaluję zależności (apt)"
 sudo apt-get update -q
 sudo apt-get install -y -q python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 python3-aiohttp \
-  python3-qrcode wmctrl libglib2.0-bin git pulseaudio-utils brightnessctl libnotify-bin
+  python3-qrcode wmctrl libglib2.0-bin git pulseaudio-utils brightnessctl libnotify-bin \
+  python3-evdev playerctl xdg-user-dirs
+
+echo "==> Pilot: dostęp do wirtualnej myszy i klawiatury (/dev/uinput)"
+# TAG+="uaccess": dostęp dostaje tylko osoba zalogowana przy komputerze (nie inni użytkownicy).
+echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' \
+  | sudo tee /etc/udev/rules.d/70-nfc-start-uinput.rules >/dev/null
+echo uinput | sudo tee /etc/modules-load.d/nfc-start-uinput.conf >/dev/null
+sudo modprobe uinput || true
+sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=uinput || true
 
 echo "==> Kopiuję pliki do $SHARE_DIR"
 mkdir -p "$SHARE_DIR" "$HOME/.local/bin" "$UNIT_DIR" "$(dirname "$AUTOSTART")" "$(dirname "$MENU_ENTRY")"
@@ -117,6 +126,16 @@ Icon=nfc
 Terminal=false
 Categories=Utility;
 EOF
+
+echo "==> Menu plików: Skrypty -> Wyślij na telefon"
+NAUTILUS_SCRIPTS="$HOME/.local/share/nautilus/scripts"
+mkdir -p "$NAUTILUS_SCRIPTS"
+cat > "$NAUTILUS_SCRIPTS/Wyślij na telefon (NFC Start)" <<EOF
+#!/bin/sh
+# Prawy klik na plikach -> Skrypty -> Wyślij na telefon (NFC Start)
+exec "$BIN" send "\$@"
+EOF
+chmod 755 "$NAUTILUS_SCRIPTS/Wyślij na telefon (NFC Start)"
 
 if command -v ufw >/dev/null && sudo ufw status | grep -q "Status: active"; then
   echo "==> Otwieram port $PORT w ufw tylko dla sieci lokalnych"
