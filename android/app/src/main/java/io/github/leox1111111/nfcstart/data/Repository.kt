@@ -6,6 +6,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.leox1111111.nfcstart.model.Computer
@@ -38,6 +40,13 @@ class Repository(context: Context) {
         val MAC = stringPreferencesKey("mac")
         val WOL = booleanPreferencesKey("wol")
         val QUICK = stringPreferencesKey("quick_setup")
+        val THEME = stringPreferencesKey("theme")
+        val NOTIFY_ON = booleanPreferencesKey("notify_on")
+        val NOTIFY_PKGS = stringSetPreferencesKey("notify_pkgs")
+        val TRIGGER_BT = stringPreferencesKey("trigger_bt")
+        val TRIGGER_HOME = stringPreferencesKey("trigger_home")
+        val LAST_HOME = longPreferencesKey("last_home_run")
+        val LAST_BT = longPreferencesKey("last_bt_run")
     }
 
     private val listSerializer = ListSerializer(Setup.serializer())
@@ -78,6 +87,38 @@ class Repository(context: Context) {
     }
 
     val quickSetupId: Flow<String?> = store.data.map { it[Keys.QUICK] }
+
+    val theme: Flow<String?> = store.data.map { it[Keys.THEME] }
+    suspend fun setTheme(id: String) = store.edit { it[Keys.THEME] = id }
+
+    /** Przekazywanie powiadomień telefonu na komputer. */
+    val notifySettings: Flow<Pair<Boolean, Set<String>>> =
+        store.data.map { (it[Keys.NOTIFY_ON] ?: false) to (it[Keys.NOTIFY_PKGS] ?: emptySet()) }
+    suspend fun setNotify(on: Boolean, packages: Set<String>) = store.edit {
+        it[Keys.NOTIFY_ON] = on
+        it[Keys.NOTIFY_PKGS] = packages
+    }
+
+    /** Automatyczne uruchamianie: setup po słuchawkach Bluetooth / po powrocie do domu. */
+    val triggers: Flow<Pair<String?, String?>> = store.data.map { it[Keys.TRIGGER_BT] to it[Keys.TRIGGER_HOME] }
+    suspend fun setTriggers(bt: String?, home: String?) = store.edit {
+        if (bt == null) it.remove(Keys.TRIGGER_BT) else it[Keys.TRIGGER_BT] = bt
+        if (home == null) it.remove(Keys.TRIGGER_HOME) else it[Keys.TRIGGER_HOME] = home
+    }
+
+    /** Zwraca true i zapisuje czas, jeśli od ostatniego uruchomienia minęło co najmniej [minMs]. */
+    suspend fun tryCooldown(home: Boolean, minMs: Long): Boolean {
+        val key = if (home) Keys.LAST_HOME else Keys.LAST_BT
+        val now = System.currentTimeMillis()
+        var allowed = false
+        store.edit {
+            if (now - (it[key] ?: 0L) >= minMs) {
+                it[key] = now
+                allowed = true
+            }
+        }
+        return allowed
+    }
 
     suspend fun setQuickSetup(id: String) {
         store.edit { it[Keys.QUICK] = id }

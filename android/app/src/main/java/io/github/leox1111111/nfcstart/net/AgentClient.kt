@@ -112,11 +112,41 @@ class AgentClient(private val computer: Computer, timeoutSeconds: Long = 6) {
         }
     }
 
+    suspend fun notify(msg: JsonObject) {
+        call("POST", "/notify", msg.toString())
+    }
+
+    suspend fun system(): kotlinx.serialization.json.JsonObject =
+        AppJson.parseToJsonElement(call("GET", "/system")) as kotlinx.serialization.json.JsonObject
+
+    suspend fun stats(days: Int = 7): kotlinx.serialization.json.JsonObject =
+        AppJson.parseToJsonElement(call("GET", "/stats?days=$days")) as kotlinx.serialization.json.JsonObject
+
+    suspend fun runningApps(): List<AppInfo> =
+        AppJson.decodeFromString(AppList.serializer(), call("GET", "/apps/running")).apps
+
+    suspend fun closeApp(id: String) {
+        call("POST", "/apps/${encode(id)}/close", "{}")
+    }
+
+    suspend fun launch(id: String, arg: String = "") {
+        call("POST", "/launch/${encode(id)}", JsonObject(mapOf("arg" to kotlinx.serialization.json.JsonPrimitive(arg))).toString())
+    }
+
+    suspend fun listDir(path: String, hidden: Boolean): kotlinx.serialization.json.JsonObject =
+        AppJson.parseToJsonElement(call("GET", "/fs?path=${encode(path)}&hidden=${if (hidden) 1 else 0}"))
+            as kotlinx.serialization.json.JsonObject
+
+    fun downloadUrl(path: String) = "${computer.baseUrl}/fs/download?path=${encode(path)}"
+    val token: String get() = computer.token
+
+    private fun encode(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
     /** Zrzut ekranu jako PNG. */
-    suspend fun screenshot(): ByteArray = withContext(Dispatchers.IO) {
+    suspend fun screenshot(width: Int? = null): ByteArray = withContext(Dispatchers.IO) {
         val slow = http.newBuilder().readTimeout(30, TimeUnit.SECONDS).callTimeout(40, TimeUnit.SECONDS).build()
         val request = Request.Builder()
-            .url(computer.baseUrl + "/screenshot")
+            .url(computer.baseUrl + "/screenshot" + (width?.let { "?width=$it" } ?: ""))
             .header("Authorization", "Bearer ${computer.token}")
             .build()
         slow.newCall(request).execute().use { resp ->

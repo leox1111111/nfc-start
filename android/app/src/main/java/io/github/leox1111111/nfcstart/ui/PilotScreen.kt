@@ -68,6 +68,12 @@ fun PilotScreen(vm: MainViewModel, modifier: Modifier) {
     var shot by remember { mutableStateOf<ByteArray?>(null) }
     var shotLoading by remember { mutableStateOf(false) }
     var confirmPower by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var sub by remember { mutableStateOf<String?>(null) }
+    when (sub) {
+        "live" -> { LiveViewScreen(vm, modifier) { sub = null }; return }
+        "apps" -> { AppsScreen(vm, modifier) { sub = null }; return }
+        "files" -> { FilesScreen(vm, modifier) { sub = null }; return }
+    }
 
     val socket = remember(computer) {
         if (computer.isPaired) RemoteSocket(computer) { ok, msg -> online = ok; info = msg } else null
@@ -95,6 +101,11 @@ fun PilotScreen(vm: MainViewModel, modifier: Modifier) {
         if (!computer.isPaired) {
             Text("Najpierw sparuj komputer (zakładka Komputer).")
             return@Column
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { sub = "live" }, Modifier.weight(1f)) { Text("PODGLĄD", style = MaterialTheme.typography.labelSmall) }
+            OutlinedButton(onClick = { sub = "apps" }, Modifier.weight(1f)) { Text("APLIKACJE", style = MaterialTheme.typography.labelSmall) }
+            OutlinedButton(onClick = { sub = "files" }, Modifier.weight(1f)) { Text("PLIKI", style = MaterialTheme.typography.labelSmall) }
         }
         Text(
             (if (online) "ONLINE" else "OFFLINE") + (info?.let { " – $it" } ?: ""),

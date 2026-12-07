@@ -9,6 +9,11 @@ import io.github.leox1111111.nfcstart.model.AppInfo
 import io.github.leox1111111.nfcstart.model.Computer
 import io.github.leox1111111.nfcstart.model.Setup
 import io.github.leox1111111.nfcstart.net.AgentClient
+import io.github.leox1111111.nfcstart.auto.TriggerWorker
+import io.github.leox1111111.nfcstart.data.AppJson
+import io.github.leox1111111.nfcstart.model.SetupList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.github.leox1111111.nfcstart.model.AudioOutput
 import io.github.leox1111111.nfcstart.model.HistoryEntry
 import io.github.leox1111111.nfcstart.model.MusicInfo
@@ -67,6 +72,54 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _history = MutableStateFlow<List<HistoryEntry>?>(null)
     val history = _history.asStateFlow()
+
+    val notifySettings: StateFlow<Pair<Boolean, Set<String>>> =
+        repo.notifySettings.stateIn(viewModelScope, SharingStarted.Eagerly, false to emptySet())
+    val triggers: StateFlow<Pair<String?, String?>> =
+        repo.triggers.stateIn(viewModelScope, SharingStarted.Eagerly, null to null)
+
+    fun setTheme(id: String) {
+        viewModelScope.launch { repo.setTheme(id) }
+    }
+
+    fun setNotify(on: Boolean, packages: Set<String>) {
+        viewModelScope.launch { repo.setNotify(on, packages) }
+    }
+
+    fun setTriggers(bt: String?, home: String?) {
+        viewModelScope.launch {
+            repo.setTriggers(bt, home)
+            TriggerWorker.registerHomeNetwork(getApplication(), home != null)
+        }
+    }
+
+    fun exportSetups(uri: android.net.Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val json = AppJson.encodeToString(SetupList.serializer(), SetupList(setups = repo.currentSetups()))
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri)!!.use { it.write(json.toByteArray()) }
+                }
+            }.onSuccess { _message.value = "Zapisano kopię setupów" }
+                .onFailure { _message.value = "Nie zapisano kopii: ${it.message}" }
+        }
+    }
+
+    fun importSetups(uri: android.net.Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val text = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+                }
+                val incoming = AppJson.decodeFromString(SetupList.serializer(), text).setups
+                val merged = repo.currentSetups().filterNot { s -> incoming.any { it.id == s.id } } + incoming
+                repo.saveSetups(merged)
+                sync()
+                incoming.size
+            }.onSuccess { _message.value = "Wczytano setupy: $it" }
+                .onFailure { _message.value = "To nie jest plik kopii NFC Start" }
+        }
+    }
 
     fun setQuickSetup(setup: Setup) {
         viewModelScope.launch {

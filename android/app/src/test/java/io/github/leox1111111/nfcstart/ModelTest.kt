@@ -172,3 +172,20 @@ class HistoryJsonTest {
         assertEquals("Uśpij komputer", Step(kind = s.SUSPEND).label())
     }
 }
+
+class TagAndThemeTest {
+    @Test
+    fun mifareClassicSak() {
+        val t = io.github.leox1111111.nfcstart.nfc.TagInspector
+        assertTrue(t.isMifareClassicSak(0x08) && t.isMifareClassicSak(0x18))
+        assertFalse(t.isMifareClassicSak(0x00)) // NTAG / Ultralight
+    }
+
+    @Test
+    fun themesById() {
+        val th = io.github.leox1111111.nfcstart.Themes
+        assertEquals("matrix", th.byId("matrix").id)
+        assertEquals("cyberpunk", th.byId("nieznany").id)
+        assertEquals(3, th.ALL.size)
+    }
+}

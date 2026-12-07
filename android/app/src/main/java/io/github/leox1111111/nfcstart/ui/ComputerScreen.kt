@@ -56,6 +56,12 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
     var manual by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var checkTag by remember { mutableStateOf(false) }
+    var showStats by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
+    if (settings) {
+        SettingsScreen(vm, modifier, onBack = { settings = false })
+        return
+    }
     val history by vm.history.collectAsState()
     var mac by remember(computer.mac) { mutableStateOf(computer.mac) }
 
@@ -130,6 +136,13 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
             Text("Wklej kod parowania ręcznie")
         }
 
+        if (computer.isPaired) SystemCard(vm)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { settings = true }, modifier = Modifier.weight(1f)) { Text("USTAWIENIA") }
+            if (computer.isPaired) {
+                OutlinedButton(onClick = { showStats = true }, modifier = Modifier.weight(1f)) { Text("STATYSTYKI") }
+            }
+        }
         OutlinedButton(onClick = { checkTag = true }, modifier = Modifier.fillMaxWidth()) {
             Text("SPRAWDŹ CHIP NFC")
         }
@@ -181,6 +194,10 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
                 }
             }
         }
+    }
+
+    if (showStats) {
+        StatsDialog(vm, onDismiss = { showStats = false })
     }
 
     if (checkTag) {

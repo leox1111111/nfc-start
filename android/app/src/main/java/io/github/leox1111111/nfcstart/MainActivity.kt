@@ -12,12 +12,17 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.leox1111111.nfcstart.auto.TriggerWorker
 import io.github.leox1111111.nfcstart.files.DownloadWorker
 import io.github.leox1111111.nfcstart.ui.NfcStartApp
 
@@ -44,48 +49,89 @@ class MainActivity : ComponentActivity() {
         // Pliki wysłane z komputera ("Wyślij na telefon")
         DownloadWorker.checkNow(this)
         DownloadWorker.schedule(this)
+        // Nasłuch "powrotu do domu" (rejestracja wygasa po restarcie telefonu – odnawiamy)
+        TriggerWorker.registerHomeNetwork(this, vm.triggers.value.second != null)
     }
 }
 
 /** Styl cyberpunk: zawsze ciemny, neonowy cyjan/magenta/żółty, czcionka monospace. */
-object Neon {
-    val Background = Color(0xFF0A0A12)
-    val Surface = Color(0xFF12121F)
-    val SurfaceHigh = Color(0xFF1A1A2E)
-    val Cyan = Color(0xFF00F0FF)
-    val Magenta = Color(0xFFFF2BD6)
-    val Yellow = Color(0xFFFCEE0A)
-    val Green = Color(0xFF39FF14)
-    val Red = Color(0xFFFF3864)
-    val Text = Color(0xFFE0F7FF)
-    val Muted = Color(0xFF7A8BB0)
+/** Paleta kolorów motywu. Nazwy pól zostają "neonowe" we wszystkich motywach. */
+data class Palette(
+    val id: String,
+    val label: String,
+    val background: Color,
+    val surface: Color,
+    val surfaceHigh: Color,
+    val cyan: Color,      // kolor główny
+    val magenta: Color,   // akcent
+    val yellow: Color,    // wyróżnienie
+    val green: Color,
+    val red: Color,
+    val text: Color,
+    val muted: Color,
+)
+
+object Themes {
+    val CYBERPUNK = Palette(
+        "cyberpunk", "Cyberpunk", Color(0xFF0A0A12), Color(0xFF12121F), Color(0xFF1A1A2E),
+        Color(0xFF00F0FF), Color(0xFFFF2BD6), Color(0xFFFCEE0A), Color(0xFF39FF14), Color(0xFFFF3864),
+        Color(0xFFE0F7FF), Color(0xFF7A8BB0),
+    )
+    val MATRIX = Palette(
+        "matrix", "Matrix", Color(0xFF000500), Color(0xFF041204), Color(0xFF0A1F0A),
+        Color(0xFF00FF41), Color(0xFF00B32C), Color(0xFFB6FF00), Color(0xFF39FF14), Color(0xFFFF3B3B),
+        Color(0xFFCCFFD8), Color(0xFF4F8A5B),
+    )
+    val SYNTHWAVE = Palette(
+        "synthwave", "Synthwave", Color(0xFF1A0B2E), Color(0xFF241040), Color(0xFF2E1552),
+        Color(0xFFFF71CE), Color(0xFF01CDFE), Color(0xFFFFFB96), Color(0xFF05FFA1), Color(0xFFFF3864),
+        Color(0xFFFCE8FF), Color(0xFF9C7FC2),
+    )
+    val ALL = listOf(CYBERPUNK, MATRIX, SYNTHWAVE)
+
+    fun byId(id: String?): Palette = ALL.firstOrNull { it.id == id } ?: CYBERPUNK
 }
 
-private val CyberColors = darkColorScheme(
-    primary = Neon.Cyan,
-    onPrimary = Neon.Background,
-    primaryContainer = Color(0xFF003B40),
-    onPrimaryContainer = Neon.Cyan,
-    secondary = Neon.Magenta,
-    onSecondary = Neon.Background,
-    secondaryContainer = Color(0xFF3A0A33),
-    onSecondaryContainer = Neon.Magenta,
-    tertiary = Neon.Yellow,
-    onTertiary = Neon.Background,
-    background = Neon.Background,
-    onBackground = Neon.Text,
-    surface = Neon.Background,
-    onSurface = Neon.Text,
-    surfaceVariant = Neon.SurfaceHigh,
-    onSurfaceVariant = Neon.Muted,
-    surfaceContainer = Neon.Surface,
-    surfaceContainerLow = Neon.Surface,
-    surfaceContainerHigh = Neon.SurfaceHigh,
-    surfaceContainerHighest = Neon.SurfaceHigh,
-    outline = Neon.Magenta,
-    outlineVariant = Color(0xFF2A3350),
-    error = Neon.Red,
-    onError = Neon.Background,
+/** Kolory bieżącego motywu. Zmiana [palette] przerysowuje cały interfejs. */
+object Neon {
+    var palette by mutableStateOf(Themes.CYBERPUNK)
+    val Background get() = palette.background
+    val Surface get() = palette.surface
+    val SurfaceHigh get() = palette.surfaceHigh
+    val Cyan get() = palette.cyan
+    val Magenta get() = palette.magenta
+    val Yellow get() = palette.yellow
+    val Green get() = palette.green
+    val Red get() = palette.red
+    val Text get() = palette.text
+    val Muted get() = palette.muted
+}
+
+private fun colorsFor(p: Palette) = darkColorScheme(
+    primary = p.cyan,
+    onPrimary = p.background,
+    primaryContainer = p.cyan.copy(alpha = 0.25f),
+    onPrimaryContainer = p.cyan,
+    secondary = p.magenta,
+    onSecondary = p.background,
+    secondaryContainer = p.magenta.copy(alpha = 0.25f),
+    onSecondaryContainer = p.magenta,
+    tertiary = p.yellow,
+    onTertiary = p.background,
+    background = p.background,
+    onBackground = p.text,
+    surface = p.background,
+    onSurface = p.text,
+    surfaceVariant = p.surfaceHigh,
+    onSurfaceVariant = p.muted,
+    surfaceContainer = p.surface,
+    surfaceContainerLow = p.surface,
+    surfaceContainerHigh = p.surfaceHigh,
+    surfaceContainerHighest = p.surfaceHigh,
+    outline = p.magenta,
+    outlineVariant = p.muted.copy(alpha = 0.4f),
+    error = p.red,
+    onError = p.background,
 )
 
 private fun cyberTypography(): Typography {
@@ -120,8 +166,12 @@ private val CyberShapes = Shapes(
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val themeId by io.github.leox1111111.nfcstart.data.Repository.get(context).theme
+        .collectAsState(initial = Neon.palette.id)
+    androidx.compose.runtime.SideEffect { Neon.palette = Themes.byId(themeId) }
     MaterialTheme(
-        colorScheme = CyberColors,
+        colorScheme = colorsFor(Neon.palette),
         typography = cyberTypography(),
         shapes = CyberShapes,
         content = content,

@@ -112,9 +112,10 @@ private fun StepBody(step: EditableStep, onPick: () -> Unit) {
         StepKind.APP -> Row {
             OutlinedTextField(
                 value = step.arg,
-                onValueChange = { step.arg = it.replace("\n", "").take(2048) },
-                label = { Text("Argument (np. adres strony)") },
-                singleLine = true,
+                onValueChange = { v -> step.arg = v.take(2048).let { if (it.lines().size > 20) step.arg else it } },
+                label = { Text("Adres (kilka – każdy w nowej linii)") },
+                singleLine = false,
+                maxLines = 6,
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
