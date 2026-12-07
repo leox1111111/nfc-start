@@ -1,0 +1,28 @@
+// NFC Start – okna (GNOME 45+). Udostępnia na szynie sesji org.nfcstart.Windows:
+// lista okien, pokazanie, minimalizacja – na Waylandzie zwykły program tego nie umie.
+import Gio from 'gi://Gio';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+
+/*@@SERVICE@@*/
+
+export default class NfcStartWindows extends Extension {
+    enable() {
+        this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE, new WindowsService());
+        this._dbus.export(Gio.DBus.session, '/org/nfcstart/Windows');
+        this._owner = Gio.bus_own_name(Gio.BusType.SESSION, 'org.nfcstart.Windows',
+            Gio.BusNameOwnerFlags.NONE, null, null, null);
+    }
+
+    disable() {
+        if (this._dbus) {
+            this._dbus.unexport();
+            this._dbus = null;
+        }
+        if (this._owner) {
+            Gio.bus_unown_name(this._owner);
+            this._owner = 0;
+        }
+    }
+}

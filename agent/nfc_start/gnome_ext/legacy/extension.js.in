@@ -1,0 +1,29 @@
+// NFC Start – okna (GNOME 42–44). Udostępnia na szynie sesji org.nfcstart.Windows.
+const {Gio, Meta, Shell} = imports.gi;
+
+/*@@SERVICE@@*/
+
+class NfcStartWindows {
+    enable() {
+        this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE, new WindowsService());
+        this._dbus.export(Gio.DBus.session, '/org/nfcstart/Windows');
+        this._owner = Gio.bus_own_name(Gio.BusType.SESSION, 'org.nfcstart.Windows',
+            Gio.BusNameOwnerFlags.NONE, null, null, null);
+    }
+
+    disable() {
+        if (this._dbus) {
+            this._dbus.unexport();
+            this._dbus = null;
+        }
+        if (this._owner) {
+            Gio.bus_unown_name(this._owner);
+            this._owner = 0;
+        }
+    }
+}
+
+// eslint-disable-next-line no-unused-vars
+function init() {
+    return new NfcStartWindows();
+}

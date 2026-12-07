@@ -17,3 +17,4 @@ brightnessctl
 libnotify-bin
 playerctl
 xdg-user-dirs
+xdotool

@@ -1,0 +1,82 @@
+// Wspólna część rozszerzenia (wklejana do obu wariantów przez instalator NFC Start).
+const IFACE = `<node>
+  <interface name="org.nfcstart.Windows">
+    <method name="List"><arg type="s" direction="out" name="json"/></method>
+    <method name="Focus">
+      <arg type="u" direction="in" name="id"/><arg type="b" direction="in" name="minimizeOthers"/>
+      <arg type="b" direction="out" name="ok"/>
+    </method>
+    <method name="Minimize"><arg type="u" direction="in" name="id"/><arg type="b" direction="out" name="ok"/></method>
+    <method name="FocusApp">
+      <arg type="s" direction="in" name="appId"/><arg type="b" direction="in" name="minimizeOthers"/>
+      <arg type="b" direction="out" name="ok"/>
+    </method>
+  </interface>
+</node>`;
+
+class WindowsService {
+    _windows() {
+        return global.get_window_actors()
+            .map(a => a.meta_window)
+            .filter(w => w && w.get_window_type() === Meta.WindowType.NORMAL && !w.is_skip_taskbar());
+    }
+
+    _appId(w) {
+        const app = Shell.WindowTracker.get_default().get_window_app(w);
+        return app ? app.get_id() : '';
+    }
+
+    List() {
+        const focus = global.display.get_focus_window();
+        return JSON.stringify(this._windows().map(w => ({
+            id: w.get_id(),
+            title: w.get_title() || '',
+            wm_class: w.get_wm_class() || '',
+            app_id: this._appId(w),
+            minimized: w.minimized,
+            focused: w === focus,
+        })));
+    }
+
+    _minimizeExcept(keep) {
+        for (const w of this._windows()) {
+            if (!keep.includes(w) && !w.minimized && w.can_minimize())
+                w.minimize();
+        }
+    }
+
+    _show(w) {
+        if (w.minimized)
+            w.unminimize();
+        w.activate(global.get_current_time());
+        return true;
+    }
+
+    Focus(id, minimizeOthers) {
+        const w = this._windows().find(x => x.get_id() === id);
+        if (!w)
+            return false;
+        if (minimizeOthers)
+            this._minimizeExcept([w]);
+        return this._show(w);
+    }
+
+    Minimize(id) {
+        const w = this._windows().find(x => x.get_id() === id);
+        if (!w || !w.can_minimize())
+            return false;
+        w.minimize();
+        return true;
+    }
+
+    FocusApp(appId, minimizeOthers) {
+        const wins = this._windows().filter(w => this._appId(w) === appId);
+        if (!wins.length)
+            return false;
+        wins.sort((a, b) => b.get_user_time() - a.get_user_time());
+        if (minimizeOthers)
+            this._minimizeExcept(wins);
+        wins.slice(1).forEach(w => { if (w.minimized) w.unminimize(); });
+        return this._show(wins[0]);
+    }
+}

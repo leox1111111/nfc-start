@@ -15,7 +15,20 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import __version__, actions, closer, control, desktop, files, history, queue, screenshot, session, sysinfo
+from . import (
+    __version__,
+    actions,
+    closer,
+    control,
+    desktop,
+    files,
+    history,
+    queue,
+    screenshot,
+    session,
+    sysinfo,
+    windows,
+)
 from .config import Config, config_path, heartbeat_path, queue_path, setups_path, state_dir
 from .setups import APP_ID_RE, ID_RE, SetupError, SetupStore, validate_setup, validate_setups
 
@@ -29,7 +42,8 @@ FAILED_AUTH_WINDOW = 600.0
 MAX_BODY = 512 * 1024
 # Telefon sprawdza, co umie agent (starsze wersje nie mają tego pola).
 FEATURES = ["actions", "stop", "audio_outputs", "music", "upload", "locked", "control", "screenshot",
-            "outbox", "history", "power", "system", "fs", "running", "launch", "notify", "stats", "multi_url"]
+            "outbox", "history", "power", "system", "fs", "running", "launch", "notify", "stats", "multi_url",
+            "windows"]
 
 
 def is_local_address(host: str | None) -> bool:
@@ -426,6 +440,34 @@ async def get_stats(request: web.Request) -> web.Response:
     return web.json_response(history.stats(items, days))
 
 
+async def get_windows(request: web.Request) -> web.Response:
+    try:
+        data = await asyncio.get_running_loop().run_in_executor(None, windows.list_windows)
+    except windows.WindowsUnavailable as exc:
+        return _json_error(409, str(exc))
+    return web.json_response({"windows": data})
+
+
+async def post_window(request: web.Request) -> web.Response:
+    """POST /windows/<id>/focus | only | minimize"""
+    try:
+        wid = int(request.match_info["wid"])
+    except ValueError:
+        return _json_error(400, "nieprawidłowe id okna")
+    what = request.match_info["what"]
+    loop = asyncio.get_running_loop()
+    try:
+        if what == "minimize":
+            ok = await loop.run_in_executor(None, windows.minimize, wid)
+        elif what in ("focus", "only"):
+            ok = await loop.run_in_executor(None, windows.focus, wid, what == "only")
+        else:
+            return _json_error(404, "nieznana akcja")
+    except windows.WindowsUnavailable as exc:
+        return _json_error(409, str(exc))
+    return web.json_response({"ok": ok}, status=200 if ok else 409)
+
+
 async def get_audio_outputs(request: web.Request) -> web.Response:
     outputs = await asyncio.get_running_loop().run_in_executor(None, request.app["audio_outputs"])
     return web.json_response({"outputs": outputs})
@@ -496,6 +538,8 @@ def create_app(
     app.router.add_post("/launch/{app_id}", post_launch)
     app.router.add_post("/notify", post_notify)
     app.router.add_get("/stats", get_stats)
+    app.router.add_get("/windows", get_windows)
+    app.router.add_post("/windows/{wid}/{what}", post_window)
     app.router.add_get("/music/playlists", get_music)
     app.router.add_get("/status", get_status)
     return app

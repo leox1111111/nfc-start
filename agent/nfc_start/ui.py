@@ -20,7 +20,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-from . import actions, closer, history, queue, screenshot, session  # noqa: E402
+from . import actions, closer, history, queue, screenshot, session, windows  # noqa: E402
 from .config import Config, heartbeat_path, history_path, queue_path  # noqa: E402
 from .setups import describe_step  # noqa: E402
 from .updater import installed_commit  # noqa: E402
@@ -250,6 +250,9 @@ class ConfigWindow(Gtk.ApplicationWindow):
             self.progress.set_fraction(1.0)
             self.progress.set_text("Gotowe" if not self.errors else f"Gotowe, błędy: {self.errors}")
             self.count_label.set_label("GOTOWE")
+            if not self.stop_mode and self.setup.get("focus"):
+                self._focus_tries = 0
+                GLib.timeout_add(2500, self._focus_chosen)
             GLib.timeout_add_seconds(3 if not self.errors else 8, self._auto_close)
             return False
         step = steps[self.step_index]
@@ -276,6 +279,20 @@ class ConfigWindow(Gtk.ApplicationWindow):
         self.progress.set_fraction(self.step_index / total)
         GLib.timeout_add(400, self._next_step)
         return False
+
+    def _focus_chosen(self) -> bool:
+        """Na wierzch wybrana aplikacja, reszta okien zminimalizowana. Okno może pojawić się
+        z opóźnieniem (np. Firefox), więc próbujemy kilka razy."""
+        self._focus_tries += 1
+        try:
+            ok = windows.focus_app(self.setup["focus"], minimize_others=True)
+        except (windows.WindowsUnavailable, OSError) as exc:
+            log.info("Na wierzchu: %s", exc)
+            return False
+        if ok:
+            log.info("Na wierzchu: %s, reszta zminimalizowana", self.setup["focus"])
+            return False
+        return self._focus_tries < 6  # do ~15 s
 
     def _auto_close(self) -> bool:
         if self.on_done is not None:

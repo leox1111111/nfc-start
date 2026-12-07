@@ -135,10 +135,14 @@ def validate_setup(data: object) -> dict:
     updated = data.get("updated_at", 0)
     if not isinstance(updated, (int, float)) or isinstance(updated, bool):
         updated = 0
+    focus = data.get("focus") or ""
+    if focus and (not isinstance(focus, str) or not APP_ID_RE.match(focus)):
+        raise SetupError("pole focus: id pliku .desktop")
     locked = data.get("locked") or "wait"
     if locked not in LOCKED_MODES:
         raise SetupError("pole locked: wait, run albo unlock")
-    return {"id": sid, "name": name.strip(), "steps": steps, "updated_at": updated, "locked": locked}
+    return {"id": sid, "name": name.strip(), "steps": steps, "updated_at": updated, "locked": locked,
+            "focus": focus}
 
 
 def validate_setups(data: object) -> list[dict]:

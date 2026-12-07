@@ -1,0 +1,8 @@
+{
+  "uuid": "nfc-start-windows@leox1111111.github.io",
+  "name": "NFC Start – okna",
+  "description": "Pozwala aplikacji NFC Start pokazywać i minimalizować okna (telefon, setupy).",
+  "url": "https://github.com/leox1111111/nfc-start",
+  "version": 1,
+  "shell-version": @@VERSIONS@@
+}

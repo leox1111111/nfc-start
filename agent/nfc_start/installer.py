@@ -7,6 +7,8 @@ ponownego uruchamiania instalatora.
 
 from __future__ import annotations
 
+import ast
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -16,6 +18,8 @@ SHARE = HOME / ".local/share/nfc-start"
 BIN = HOME / ".local/bin/nfc-start"
 UNIT_DIR = HOME / ".config/systemd/user"
 UPDATE_EVERY = "1h"
+EXT_UUID = "nfc-start-windows@leox1111111.github.io"
+EXT_DIR = HOME / ".local/share/gnome-shell/extensions" / EXT_UUID
 PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"  # NFC Start'
 
 
@@ -118,6 +122,50 @@ def ensure_zsh_path() -> bool:
     return True
 
 
+def gnome_major() -> int | None:
+    try:
+        out = subprocess.run(["gnome-shell", "--version"], capture_output=True, text=True,
+                             timeout=10, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    digits = "".join(ch if ch.isdigit() or ch == "." else " " for ch in out).split()
+    return int(digits[0].split(".")[0]) if digits else None
+
+
+def extension_files(major: int) -> dict[str, str]:
+    """Pliki rozszerzenia okien dla danej wersji GNOME (42–44: stary styl, 45+: moduły ES)."""
+    base = Path(__file__).parent / "gnome_ext"
+    service = (base / "service.js.in").read_text(encoding="utf-8")
+    variant = "esm" if major >= 45 else "legacy"
+    code = (base / variant / "extension.js.in").read_text(encoding="utf-8").replace("/*@@SERVICE@@*/", service)
+    versions = [str(v) for v in (range(45, 51) if major >= 45 else range(42, 45))]
+    if str(major) not in versions:
+        versions.append(str(major))
+    meta = (base / "metadata.json.in").read_text(encoding="utf-8").replace("@@VERSIONS@@", json.dumps(versions))
+    return {"extension.js": code, "metadata.json": meta}
+
+
+def install_extension(enable: bool = True) -> list[str]:
+    """Instaluje i włącza rozszerzenie okien (działa po ponownym zalogowaniu)."""
+    major = gnome_major()
+    if major is None or major < 42:
+        return []
+    changed = [f"rozszerzenie/{n}" for n, text in extension_files(major).items() if _write(EXT_DIR / n, text)]
+    if enable:
+        try:
+            cur = subprocess.run(["gsettings", "get", "org.gnome.shell", "enabled-extensions"],
+                                 capture_output=True, text=True, timeout=5, check=False).stdout.strip()
+            if EXT_UUID not in cur:
+                items = [] if cur in ("@as []", "[]", "") else ast.literal_eval(cur.removeprefix("@as "))
+                items.append(EXT_UUID)
+                subprocess.run(["gsettings", "set", "org.gnome.shell", "enabled-extensions", str(items)],
+                               capture_output=True, timeout=5, check=False)
+                changed.append("rozszerzenie włączone (po ponownym zalogowaniu)")
+        except (OSError, subprocess.TimeoutExpired, ValueError, SyntaxError):
+            pass
+    return changed
+
+
 def setup_user(enable: bool = True) -> list[str]:
     """Tworzy lub odświeża pliki. Zwraca listę zmienionych."""
     changed = []
@@ -131,6 +179,7 @@ def setup_user(enable: bool = True) -> list[str]:
             changed.append(path.name)
     if ensure_zsh_path():
         changed.append(".zshrc (PATH)")
+    changed += install_extension(enable)
     if enable:
         run = lambda *a: subprocess.run(["systemctl", "--user", *a], capture_output=True, check=False)  # noqa: E731
         run("daemon-reload")
