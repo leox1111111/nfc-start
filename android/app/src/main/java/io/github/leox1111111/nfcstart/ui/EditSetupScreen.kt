@@ -2,7 +2,9 @@ package io.github.leox1111111.nfcstart.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -202,6 +204,7 @@ fun EditSetupScreen(
     val id = rememberSaveable { original?.id ?: Setup.newId() }
     var name by rememberSaveable { mutableStateOf(original?.name.orEmpty()) }
     var locked by rememberSaveable { mutableStateOf(original?.locked ?: Setup.LOCKED_WAIT) }
+    var focus by rememberSaveable { mutableStateOf(original?.focus.orEmpty()) }
     val steps = remember { mutableStateListOf<EditableStep>().apply { original?.steps?.forEach { add(EditableStep(it)) } } }
     var saved by remember { mutableStateOf(original != null) }
     var showPicker by remember { mutableStateOf(false) }
@@ -210,7 +213,10 @@ fun EditSetupScreen(
     var showWrite by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    fun current() = Setup(id = id, name = name.trim(), steps = steps.map { it.toStep() }, locked = locked)
+    fun current() = Setup(
+        id = id, name = name.trim(), steps = steps.map { it.toStep() }, locked = locked,
+        focus = focus.takeIf { f -> steps.any { it.kind == StepKind.APP && it.appId == f } }.orEmpty(),
+    )
 
     fun save(): Boolean {
         if (name.isBlank()) {
@@ -298,6 +304,26 @@ fun EditSetupScreen(
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (locked == Setup.LOCKED_UNLOCK) Neon.Yellow else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Na wierzchu po uruchomieniu", style = MaterialTheme.typography.titleMedium)
+                val appSteps = steps.filter { it.kind == StepKind.APP }.distinctBy { it.appId }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    FilterChip(selected = focus.isEmpty(), onClick = { focus = "" }, label = { Text("Bez zmian") })
+                    appSteps.forEach { s ->
+                        FilterChip(selected = focus == s.appId, onClick = { focus = s.appId }, label = { Text(s.title) })
+                    }
+                }
+                Text(
+                    if (focus.isEmpty()) "Okna zostają tak, jak je ułożył system."
+                    else "Ta aplikacja zostanie na ekranie, pozostałe okna zminimalizują się. " +
+                        "Na komputerze potrzebne rozszerzenie GNOME „NFC Start – okna” (instaluje się samo, " +
+                        "działa po ponownym zalogowaniu).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
                 Text("Kroki (przeciągnij za ≡, żeby zmienić kolejność)", style = MaterialTheme.typography.titleMedium)

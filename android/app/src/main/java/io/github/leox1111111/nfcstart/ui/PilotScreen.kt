@@ -73,6 +73,7 @@ fun PilotScreen(vm: MainViewModel, modifier: Modifier) {
         "live" -> { LiveViewScreen(vm, modifier) { sub = null }; return }
         "apps" -> { AppsScreen(vm, modifier) { sub = null }; return }
         "files" -> { FilesScreen(vm, modifier) { sub = null }; return }
+        "windows" -> { WindowsScreen(vm, modifier) { sub = null }; return }
     }
 
     val socket = remember(computer) {
@@ -106,6 +107,9 @@ fun PilotScreen(vm: MainViewModel, modifier: Modifier) {
             OutlinedButton(onClick = { sub = "live" }, Modifier.weight(1f)) { Text("PODGLĄD", style = MaterialTheme.typography.labelSmall) }
             OutlinedButton(onClick = { sub = "apps" }, Modifier.weight(1f)) { Text("APLIKACJE", style = MaterialTheme.typography.labelSmall) }
             OutlinedButton(onClick = { sub = "files" }, Modifier.weight(1f)) { Text("PLIKI", style = MaterialTheme.typography.labelSmall) }
+        }
+        OutlinedButton(onClick = { sub = "windows" }, Modifier.fillMaxWidth()) {
+            Text("OKNA NA PULPICIE", style = MaterialTheme.typography.labelSmall)
         }
         Text(
             (if (online) "ONLINE" else "OFFLINE") + (info?.let { " – $it" } ?: ""),

@@ -142,6 +142,14 @@ class AgentClient(private val computer: Computer, timeoutSeconds: Long = 6) {
 
     private fun encode(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 
+    suspend fun windows(): List<io.github.leox1111111.nfcstart.model.DesktopWindow> =
+        AppJson.decodeFromString(io.github.leox1111111.nfcstart.model.WindowList.serializer(), call("GET", "/windows")).windows
+
+    /** what: "only" (pokaż, resztę zminimalizuj), "focus", "minimize". */
+    suspend fun window(id: Long, what: String) {
+        call("POST", "/windows/$id/$what", "{}")
+    }
+
     /** Zrzut ekranu jako PNG. */
     suspend fun screenshot(width: Int? = null): ByteArray = withContext(Dispatchers.IO) {
         val slow = http.newBuilder().readTimeout(30, TimeUnit.SECONDS).callTimeout(40, TimeUnit.SECONDS).build()

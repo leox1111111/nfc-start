@@ -86,6 +86,8 @@ data class Setup(
     @SerialName("updated_at") val updatedAt: Double = 0.0,
     /** Gdy ekran komputera jest zablokowany: "wait" | "run" (w tle) | "unlock" (odblokuj na chwilę). */
     val locked: String = LOCKED_WAIT,
+    /** Aplikacja (id .desktop), która po uruchomieniu zostaje na wierzchu; reszta okien zminimalizowana. */
+    val focus: String = "",
 ) {
     companion object {
         const val LOCKED_WAIT = "wait"
@@ -160,6 +162,19 @@ data class OutboxFile(val id: String, val name: String, val size: Long = 0, val 
 
 @Serializable
 data class OutboxList(val files: List<OutboxFile> = emptyList())
+
+@Serializable
+data class DesktopWindow(
+    val id: Long,
+    val title: String = "",
+    @SerialName("wm_class") val wmClass: String = "",
+    @SerialName("app_id") val appId: String = "",
+    val minimized: Boolean = false,
+    val focused: Boolean = false,
+)
+
+@Serializable
+data class WindowList(val windows: List<DesktopWindow> = emptyList())
 
 @Serializable
 data class ControlResult(val ok: Boolean = false, val message: String = "")

@@ -189,3 +189,15 @@ class TagAndThemeTest {
         assertEquals(3, th.ALL.size)
     }
 }
+
+class WindowsJsonTest {
+    @Test
+    fun parsesWindowsAndFocus() {
+        val json = """{"windows":[{"id":123456789012,"title":"YouTube","wm_class":"firefox","app_id":"firefox_firefox.desktop","minimized":false,"focused":true}]}"""
+        val w = AppJson.decodeFromString(io.github.leox1111111.nfcstart.model.WindowList.serializer(), json).windows[0]
+        assertEquals(123456789012L, w.id)
+        assertTrue(w.focused)
+        val old = AppJson.decodeFromString(Setup.serializer(), """{"id":"p","name":"P"}""")
+        assertEquals("", old.focus)
+    }
+}

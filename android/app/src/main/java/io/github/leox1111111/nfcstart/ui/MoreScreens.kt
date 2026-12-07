@@ -512,3 +512,68 @@ fun FilesScreen(vm: MainViewModel, modifier: Modifier, onBack: () -> Unit) {
         }
     }
 }
+
+// --- okna na pulpicie -----------------------------------------------------------------
+
+@Composable
+fun WindowsScreen(vm: MainViewModel, modifier: Modifier, onBack: () -> Unit) {
+    val computer by vm.computer.collectAsState()
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf<List<io.github.leox1111111.nfcstart.model.DesktopWindow>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
+    LaunchedEffect(reload) {
+        runCatching { AgentClient(computer).windows() }
+            .onSuccess { list = it; error = null }
+            .onFailure { error = it.message; list = emptyList() }
+    }
+    fun act(id: Long, what: String) {
+        scope.launch {
+            runCatching { AgentClient(computer).window(id, what) }
+                .onFailure { vm.showMessage("Nie udało się: ${it.message}") }
+            delay(400)
+            reload++
+        }
+    }
+    LazyColumn(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Header("// WINDOWS", "OKNA", onBack)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("TYLKO TO = pokaż okno, resztę zminimalizuj", style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f))
+                TextButton(onClick = { reload++ }) { Text("ODŚWIEŻ") }
+            }
+            error?.let { Text(it, color = Neon.Yellow, style = MaterialTheme.typography.bodySmall) }
+        }
+        val l = list
+        if (l == null) item { CircularProgressIndicator() }
+        else if (l.isEmpty() && error == null) item { Text("Brak otwartych okien.") }
+        else items(l, key = { it.id }) { w ->
+            Card(
+                border = BorderStroke(1.dp, if (w.focused) Neon.Cyan else Neon.Muted.copy(alpha = 0.4f)),
+                colors = CardDefaults.cardColors(containerColor = Neon.Surface),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(10.dp)) {
+                    Text(w.title.ifBlank { w.wmClass }, maxLines = 2,
+                        color = if (w.minimized) Neon.Muted else Neon.Text)
+                    Text(
+                        listOfNotNull(w.wmClass.takeIf { it.isNotBlank() },
+                            "zminimalizowane".takeIf { w.minimized }, "aktywne".takeIf { w.focused }).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = Neon.Muted,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { act(w.id, "only") }, Modifier.weight(1f),
+                            border = BorderStroke(1.dp, Neon.Cyan)) { Text("TYLKO TO", style = MaterialTheme.typography.labelSmall) }
+                        OutlinedButton(onClick = { act(w.id, "focus") }, Modifier.weight(1f)) {
+                            Text("POKAŻ", style = MaterialTheme.typography.labelSmall)
+                        }
+                        OutlinedButton(onClick = { act(w.id, "minimize") }, Modifier.weight(1f)) {
+                            Text("MINIMALIZUJ", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
