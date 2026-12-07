@@ -65,12 +65,13 @@ def launch(app_id: str, arg: str = "") -> tuple[bool, str]:
         except (ImportError, ValueError):
             pass
         if arg:
-            value, is_uri = normalize_arg(arg)
+            # Kilka adresów (każdy w osobnej linii) = kilka kart w jednym uruchomieniu.
+            values = [normalize_arg(a) for a in arg.splitlines() if a.strip()]
             if info.supports_uris():
-                uri = value if is_uri else Gio.File.new_for_path(value).get_uri()
-                ok = info.launch_uris([uri], context)
-            elif info.supports_files() and not is_uri:
-                ok = info.launch([Gio.File.new_for_path(value)], context)
+                uris = [v if is_uri else Gio.File.new_for_path(v).get_uri() for v, is_uri in values]
+                ok = info.launch_uris(uris, context)
+            elif info.supports_files() and not any(is_uri for _, is_uri in values):
+                ok = info.launch([Gio.File.new_for_path(v) for v, _ in values], context)
             else:
                 ok = info.launch([], context)
                 log.info("%s nie przyjmuje argumentów – pominięto '%s'", app_id, arg)
@@ -85,7 +86,7 @@ def launch(app_id: str, arg: str = "") -> tuple[bool, str]:
 def _launch_gtk_launch(app_id: str, arg: str) -> tuple[bool, str]:
     cmd = ["gtk-launch", app_id.removesuffix(".desktop")]
     if arg:
-        cmd.append(normalize_arg(arg)[0])
+        cmd += [normalize_arg(a)[0] for a in arg.splitlines() if a.strip()]
     try:
         subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)

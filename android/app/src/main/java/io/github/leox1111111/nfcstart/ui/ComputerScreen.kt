@@ -55,6 +55,7 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
     val connection by vm.connection.collectAsState()
     var manual by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var checkTag by remember { mutableStateOf(false) }
     val history by vm.history.collectAsState()
     var mac by remember(computer.mac) { mutableStateOf(computer.mac) }
 
@@ -129,6 +130,9 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
             Text("Wklej kod parowania ręcznie")
         }
 
+        OutlinedButton(onClick = { checkTag = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("SPRAWDŹ CHIP NFC")
+        }
         if (computer.isPaired) {
             OutlinedButton(onClick = { showHistory = true; vm.loadHistory() }, modifier = Modifier.fillMaxWidth()) {
                 Text("HISTORIA URUCHOMIEŃ")
@@ -177,6 +181,10 @@ fun ComputerScreen(vm: MainViewModel, modifier: Modifier) {
                 }
             }
         }
+    }
+
+    if (checkTag) {
+        CheckTagDialog(vm, onDismiss = { checkTag = false })
     }
 
     if (showHistory) {

@@ -56,3 +56,29 @@ def read(path: Path, limit: int = 100) -> list[dict]:
             state["finished"] = e.get("time")
     items = [merged[k] for k in order if "setup" in merged[k]]
     return list(reversed(items))[: max(1, min(limit, 500))]
+
+
+def stats(items: list[dict], days: int = 7, now: float | None = None) -> dict:
+    """Ile razy uruchamiano setupy i jak długo trwały (od startu do Koniec pracy)."""
+    now = now or time.time()
+    since = now - days * 86400
+    per: dict[str, dict] = {}
+    open_runs: dict[str, float] = {}
+    for e in sorted(items, key=lambda x: x.get("time", 0)):
+        t = e.get("time", 0)
+        if t < since or e.get("state") == "cancelled":
+            continue
+        key = e.get("setup_id") or e.get("setup", "?")
+        row = per.setdefault(key, {"setup": e.get("setup", "?"), "runs": 0, "stops": 0, "minutes": 0.0})
+        if e.get("action") == "stop":
+            row["stops"] += 1
+            start = open_runs.pop(key, None)
+            if start is not None and t - start < 24 * 3600:
+                row["minutes"] += (t - start) / 60
+        else:
+            row["runs"] += 1
+            open_runs[key] = t
+    rows = sorted(per.values(), key=lambda r: (-r["minutes"], -r["runs"]))
+    for r in rows:
+        r["minutes"] = round(r["minutes"])
+    return {"days": days, "setups": rows}

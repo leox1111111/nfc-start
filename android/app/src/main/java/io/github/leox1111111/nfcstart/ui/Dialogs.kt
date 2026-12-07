@@ -199,3 +199,65 @@ fun ValuePickerDialog(vm: MainViewModel, music: Boolean, onDismiss: () -> Unit, 
         dismissButton = { TextButton(onClick = onDismiss) { Text("Zamknij") } },
     )
 }
+
+/** Diagnostyka: przyłóż dowolny chip, aplikacja pokazuje typ i zawartość. */
+@Composable
+fun CheckTagDialog(vm: MainViewModel, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val activity = context.findActivity()
+    val adapter = remember { NfcAdapter.getDefaultAdapter(context) }
+    val setups by vm.setups.collectAsState()
+    var report by remember { mutableStateOf<io.github.leox1111111.nfcstart.nfc.TagReport?>(null) }
+
+    if (adapter != null && adapter.isEnabled && activity != null) {
+        DisposableEffect(Unit) {
+            val flags = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
+                NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V or
+                NfcAdapter.FLAG_READER_NO_PLATFORM_SOUNDS
+            adapter.enableReaderMode(activity, { tag ->
+                val r = io.github.leox1111111.nfcstart.nfc.TagInspector.inspect(tag)
+                activity.runOnUiThread {
+                    report = r
+                    RunFromTagActivity.vibrate(context)
+                }
+            }, flags, null)
+            onDispose { runCatching { adapter.disableReaderMode(activity) } }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sprawdź chip") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                when {
+                    adapter == null -> Text("Ten telefon nie ma NFC.")
+                    !adapter.isEnabled -> Text("NFC jest wyłączone. Włącz: Ustawienia → Połączenia → NFC i płatności zbliżeniowe.")
+                    report == null -> Text("Przyłóż chip do środka pleców telefonu i przytrzymaj 1–2 s…")
+                    else -> {
+                        val r = report!!
+                        Text(r.type, style = MaterialTheme.typography.titleMedium,
+                            color = if (r.ok) io.github.leox1111111.nfcstart.Neon.Green else io.github.leox1111111.nfcstart.Neon.Red)
+                        r.lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        r.setupId?.let { id ->
+                            val name = setups.firstOrNull { it.id == id }?.name
+                            Text(
+                                if (name != null) "Setup na chipie: $name – chip jest OK."
+                                else "Setup z chipa ($id) nie istnieje w aplikacji – zapisz chip ponownie.",
+                                color = io.github.leox1111111.nfcstart.Neon.Yellow,
+                            )
+                        }
+                        Text("Możesz przyłożyć kolejny chip.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (adapter != null && !adapter.isEnabled) {
+                TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }) { Text("Ustawienia NFC") }
+            } else {
+                TextButton(onClick = onDismiss) { Text("Zamknij") }
+            }
+        },
+    )
+}

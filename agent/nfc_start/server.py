@@ -15,9 +15,9 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import __version__, actions, control, desktop, files, history, queue, screenshot, session
+from . import __version__, actions, closer, control, desktop, files, history, queue, screenshot, session, sysinfo
 from .config import Config, config_path, heartbeat_path, queue_path, setups_path, state_dir
-from .setups import ID_RE, SetupError, SetupStore, validate_setup, validate_setups
+from .setups import APP_ID_RE, ID_RE, SetupError, SetupStore, validate_setup, validate_setups
 
 log = logging.getLogger("nfc_start.server")
 # Klucze tekstowe w web.Application – zgodność z aiohttp 3.8 (Ubuntu 22.04).
@@ -29,7 +29,7 @@ FAILED_AUTH_WINDOW = 600.0
 MAX_BODY = 512 * 1024
 # Telefon sprawdza, co umie agent (starsze wersje nie mają tego pola).
 FEATURES = ["actions", "stop", "audio_outputs", "music", "upload", "locked", "control", "screenshot",
-            "outbox", "history", "power"]
+            "outbox", "history", "power", "system", "fs", "running", "launch", "notify", "stats", "multi_url"]
 
 
 def is_local_address(host: str | None) -> bool:
@@ -300,6 +300,12 @@ async def get_screenshot(request: web.Request) -> web.StreamResponse:
             return _json_error(500, str(value))
         data = value.read_bytes()
         value.unlink(missing_ok=True)
+        width = request.query.get("width", "")
+        if width.isdigit():
+            small = await asyncio.get_running_loop().run_in_executor(
+                None, screenshot.shrink, data, int(width))
+            if small is not None:
+                return web.Response(body=small, content_type="image/jpeg")
         return web.Response(body=data, content_type="image/png")
     (folder / f"{rid}.req").unlink(missing_ok=True)
     return _json_error(504, "komputer nie zrobił zrzutu w czasie")
@@ -329,6 +335,97 @@ async def get_history(request: web.Request) -> web.Response:
     return web.json_response({"history": history.read(request.app["history"], limit)})
 
 
+async def get_system(request: web.Request) -> web.Response:
+    data = await asyncio.get_running_loop().run_in_executor(None, sysinfo.snapshot)
+    return web.json_response(data)
+
+
+async def get_fs(request: web.Request) -> web.Response:
+    rel = request.query.get("path", "")
+    hidden = request.query.get("hidden") == "1"
+    try:
+        data = await asyncio.get_running_loop().run_in_executor(
+            None, lambda: files.list_dir(rel, hidden, request.app["home"]))
+    except files.OutsideHome:
+        return _json_error(403, "tylko katalog domowy")
+    except (NotADirectoryError, FileNotFoundError):
+        return _json_error(404, "nie ma takiego folderu")
+    except PermissionError:
+        return _json_error(403, "brak dostępu")
+    return web.json_response(data)
+
+
+async def get_fs_download(request: web.Request) -> web.StreamResponse:
+    try:
+        path = files.home_path(request.query.get("path", ""), request.app["home"])
+    except files.OutsideHome:
+        return _json_error(403, "tylko katalog domowy")
+    if not path.is_file():
+        return _json_error(404, "nie ma takiego pliku")
+    log.info("Telefon pobiera plik %s", path)
+    return web.FileResponse(path, headers={"Content-Type": "application/octet-stream"})
+
+
+async def get_running(request: web.Request) -> web.Response:
+    data = await asyncio.get_running_loop().run_in_executor(None, request.app["running"])
+    return web.json_response({"apps": data})
+
+
+async def post_close_app(request: web.Request) -> web.Response:
+    app_id = request.match_info["app_id"]
+    if not APP_ID_RE.match(app_id):
+        return _json_error(400, "nieprawidłowe id")
+    ok, msg = await asyncio.get_running_loop().run_in_executor(None, closer.close_app, app_id)
+    return web.json_response({"ok": ok, "message": msg}, status=200 if ok else 409)
+
+
+async def post_launch(request: web.Request) -> web.Response:
+    """Szybkie uruchomienie jednej aplikacji z telefonu (bez okna z odliczaniem)."""
+    app_id = request.match_info["app_id"]
+    if not APP_ID_RE.match(app_id):
+        return _json_error(400, "nieprawidłowe id")
+    arg = ""
+    if request.can_read_body:
+        try:
+            body = await request.json()
+            arg = str(body.get("arg", ""))[:2048] if isinstance(body, dict) else ""
+        except ValueError:
+            pass
+    try:
+        setup = validate_setup({"id": "szybkie", "name": "Szybkie uruchomienie", "locked": "run",
+                                "steps": [{"kind": "app", "app_id": app_id, "arg": arg}]})
+    except SetupError as exc:
+        return _json_error(400, str(exc))
+    queue.push(request.app["queue"], setup, source="app", action="quick")
+    return web.json_response({"ok": True})
+
+
+async def post_notify(request: web.Request) -> web.Response:
+    """Powiadomienie z telefonu wyświetlane na komputerze."""
+    try:
+        body = await request.json()
+    except ValueError:
+        return _json_error(400, "nieprawidłowy JSON")
+    if not isinstance(body, dict):
+        return _json_error(400, "oczekiwano obiektu")
+    app_name = str(body.get("app", "Telefon"))[:60]
+    title = str(body.get("title", ""))[:200]
+    text = str(body.get("text", ""))[:1000]
+    if not title and not text:
+        return _json_error(400, "puste powiadomienie")
+    files.notify_text(f"{app_name}: {title}" if title else app_name, text)
+    return web.json_response({"ok": True})
+
+
+async def get_stats(request: web.Request) -> web.Response:
+    try:
+        days = max(1, min(int(request.query.get("days", "7")), 90))
+    except ValueError:
+        days = 7
+    items = history.read(request.app["history"], 500)
+    return web.json_response(history.stats(items, days))
+
+
 async def get_audio_outputs(request: web.Request) -> web.Response:
     outputs = await asyncio.get_running_loop().run_in_executor(None, request.app["audio_outputs"])
     return web.json_response({"outputs": outputs})
@@ -355,6 +452,8 @@ def create_app(
     max_upload: int = files.MAX_UPLOAD,
     control_handler=None,
     state: Path | None = None,
+    home: Path | None = None,
+    running=None,
 ) -> web.Application:
     app = web.Application(middlewares=[security_middleware], client_max_size=MAX_BODY)
     app["tokens"] = TokenSource(config_file or config_path())
@@ -373,6 +472,8 @@ def create_app(
     app["history"] = base / "history.jsonl"
     app["shots"] = base / "shots"
     app["outbox"] = base / "outbox"
+    app["home"] = home or Path.home()
+    app["running"] = running or closer.running_apps
     app.router.add_get("/apps", get_apps)
     app.router.add_get("/setups", get_setups)
     app.router.add_put("/setups", put_setups)
@@ -387,6 +488,14 @@ def create_app(
     app.router.add_get("/outbox/{fid}", get_outbox_file)
     app.router.add_delete("/outbox/{fid}", delete_outbox_file)
     app.router.add_get("/history", get_history)
+    app.router.add_get("/system", get_system)
+    app.router.add_get("/fs", get_fs)
+    app.router.add_get("/fs/download", get_fs_download)
+    app.router.add_get("/apps/running", get_running)
+    app.router.add_post("/apps/{app_id}/close", post_close_app)
+    app.router.add_post("/launch/{app_id}", post_launch)
+    app.router.add_post("/notify", post_notify)
+    app.router.add_get("/stats", get_stats)
     app.router.add_get("/music/playlists", get_music)
     app.router.add_get("/status", get_status)
     return app

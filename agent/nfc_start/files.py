@@ -161,3 +161,42 @@ def outbox_remove(fid: str, folder: Path | None = None) -> bool:
         return False
     shutil.rmtree(path.parent, ignore_errors=True)
     return True
+
+
+# --- przeglądanie plików komputera (tylko odczyt, tylko katalog domowy) ------------
+
+class OutsideHome(ValueError):
+    pass
+
+
+def home_path(rel: str, home: Path | None = None) -> Path:
+    """Ścieżka względem katalogu domowego. Nie wychodzi poza niego (także przez dowiązania)."""
+    home = (home or Path.home()).resolve()
+    target = (home / (rel or "").lstrip("/")).resolve()
+    if target != home and home not in target.parents:
+        raise OutsideHome(rel)
+    return target
+
+
+def list_dir(rel: str, show_hidden: bool = False, home: Path | None = None) -> dict:
+    home = (home or Path.home()).resolve()
+    folder = home_path(rel, home)
+    if not folder.is_dir():
+        raise NotADirectoryError(rel)
+    entries = []
+    for p in folder.iterdir():
+        if not show_hidden and p.name.startswith("."):
+            continue
+        try:
+            st = p.stat()
+            is_dir = p.is_dir()
+            resolved = p.resolve()
+        except OSError:
+            continue
+        if resolved != home and home not in resolved.parents:
+            continue  # dowiązanie prowadzące poza katalog domowy
+        entries.append({"name": p.name, "dir": is_dir, "size": 0 if is_dir else st.st_size,
+                        "mtime": st.st_mtime})
+    entries.sort(key=lambda e: (not e["dir"], e["name"].casefold()))
+    rel_out = str(folder.relative_to(home)) if folder != home else ""
+    return {"path": rel_out, "entries": entries}

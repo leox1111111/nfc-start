@@ -64,6 +64,9 @@ def describe_step(step: dict) -> str:
     arg = step.get("arg", "")
     if kind == "app":
         text = step.get("app_name") or step.get("app_id", "?")
+        lines = arg.splitlines()
+        if len(lines) > 1:
+            return f"{text}  –  {len(lines)} adresy: {lines[0]}…"
         return f"{text}  –  {arg}" if arg else text
     label = KINDS.get(kind, kind)
     if kind in PERCENT_KINDS:
@@ -107,8 +110,12 @@ def validate_setup(data: object) -> dict:
         arg = step.get("arg") or ""
         if isinstance(arg, (int, float)) and not isinstance(arg, bool):
             arg = str(int(arg))
-        if not isinstance(arg, str) or len(arg) > MAX_ARG or "\n" in arg or "\0" in arg:
+        if not isinstance(arg, str) or len(arg) > MAX_ARG or "\0" in arg:
             raise SetupError(f"krok {i + 1}: nieprawidłowy argument")
+        if "\n" in arg and (kind != "app" or len(arg.splitlines()) > 20):
+            raise SetupError(f"krok {i + 1}: kilka linii tylko dla aplikacji (maks. 20 adresów)")
+        if kind == "app":
+            arg = "\n".join(x.strip() for x in arg.splitlines() if x.strip())
         if kind != "app":
             arg = _validate_arg(kind, arg, i + 1)
         delay = step.get("delay", 0) or 0

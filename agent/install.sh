@@ -20,7 +20,7 @@ echo "==> Instaluję zależności (apt)"
 sudo apt-get update -q
 sudo apt-get install -y -q python3 python3-gi python3-gi-cairo gir1.2-gtk-4.0 python3-aiohttp \
   python3-qrcode wmctrl libglib2.0-bin git pulseaudio-utils brightnessctl libnotify-bin \
-  python3-evdev playerctl xdg-user-dirs
+  python3-evdev playerctl xdg-user-dirs python3-pil
 
 echo "==> Pilot: dostęp do wirtualnej myszy i klawiatury (/dev/uinput)"
 # TAG+="uaccess": dostęp dostaje tylko osoba zalogowana przy komputerze (nie inni użytkownicy).

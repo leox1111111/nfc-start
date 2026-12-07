@@ -22,6 +22,7 @@ COMMIT_FILE = SHARE / "installed-commit"
 REQUIRED_PACKAGES = [
     "python3-gi", "python3-gi-cairo", "gir1.2-gtk-4.0", "python3-aiohttp", "python3-qrcode",
     "wmctrl", "libglib2.0-bin", "git", "pulseaudio-utils", "brightnessctl", "libnotify-bin",
+    "python3-evdev", "playerctl", "python3-pil",
 ]
 
 

@@ -160,3 +160,20 @@ def take(rid: str, folder: Path | None = None) -> None:
         Gio.DBusCallFlags.NONE, 15000, None, on_called,
     )
     GLib.timeout_add_seconds(20, on_timeout)
+
+
+def shrink(png: bytes, width: int) -> bytes | None:
+    """Mniejszy JPEG do podglądu na żywo (wymaga python3-pil; bez niego zwraca None)."""
+    try:
+        import io
+
+        from PIL import Image
+    except ImportError:
+        return None
+    width = max(320, min(width, 2560))
+    img = Image.open(io.BytesIO(png)).convert("RGB")
+    if img.width > width:
+        img = img.resize((width, round(img.height * width / img.width)))
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=70)
+    return out.getvalue()

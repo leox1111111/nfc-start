@@ -178,3 +178,27 @@ def close_leox(kill=os.kill) -> int:
             except (ProcessLookupError, PermissionError):
                 pass
     return count
+
+
+def running_apps(apps=None, procs: list[Proc] | None = None) -> list[dict]:
+    """Aplikacje z menu, które mają teraz uruchomione procesy."""
+    import configparser
+
+    from .desktop import list_apps
+
+    procs = procs if procs is not None else user_processes()
+    out = []
+    for app in apps if apps is not None else list_apps():
+        parser = configparser.ConfigParser(interpolation=None, strict=False)
+        parser.optionxform = str
+        try:
+            parser.read(app.path, encoding="utf-8")
+            targets = targets_from_exec(parser["Desktop Entry"].get("Exec", ""))
+        except (configparser.Error, KeyError, OSError, UnicodeDecodeError):
+            continue
+        if targets.empty or targets.flatpak:
+            continue
+        n = sum(1 for p in procs if matches(p, targets))
+        if n:
+            out.append({**app.to_json(), "processes": n})
+    return out

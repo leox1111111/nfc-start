@@ -58,7 +58,9 @@ def test_validate_setup_normalizes():
     {"steps": [{"app_id": "a.desktop", "delay": -1}]},
     {"steps": [{"app_id": "a.desktop", "delay": 9999}]},
     {"steps": [{"app_id": "a.desktop", "delay": True}]},
-    {"steps": [{"app_id": "a.desktop", "arg": "a\nb"}]},
+    {"steps": [{"app_id": "a.desktop", "arg": "a\x00b"}]},
+    {"steps": [{"kind": "volume", "arg": "1\n2"}]},
+    {"steps": [{"app_id": "a.desktop", "arg": "\n".join(["x"] * 21)}]},
 ])
 def test_validate_setup_rejects(bad):
     with pytest.raises(SetupError):

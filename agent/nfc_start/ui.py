@@ -300,15 +300,12 @@ class SessionApp(Gtk.Application):
         log.info("Proces sesji uruchomiony")
         self._poll()
         GLib.timeout_add_seconds(1, self._poll)
+        GLib.timeout_add(250, self._poll_shots)  # podgląd ekranu: szybciej niż reszta
 
     def _poll(self) -> bool:
         hb = heartbeat_path()
         hb.parent.mkdir(parents=True, exist_ok=True)
         hb.touch()
-        for rid in screenshot.pending():
-            if rid not in self.shots_started:
-                self.shots_started.add(rid)
-                screenshot.take(rid)
         if self.window is not None:
             return True
         if not self.pending:
@@ -319,7 +316,11 @@ class SessionApp(Gtk.Application):
             item = self.pending[0]
             setup, action = item["setup"], item.get("action", "run")
             mode = setup.get("locked", "wait")
-            if not session.session_locked(sid):
+            if action == "quick":
+                # Szybkie uruchomienie aplikacji z telefonu: bez okna i odliczania.
+                self.pending.pop(0)
+                self._show(setup, "run", hidden=True)
+            elif not session.session_locked(sid):
                 self.pending.pop(0)
                 self._show(setup, action, item_id=item.get("id"))
             elif mode == "run":
@@ -339,6 +340,15 @@ class SessionApp(Gtk.Application):
         if not self.pending and _code_changed():
             log.info("Nowa wersja agenta – restart procesu sesji")
             os.execv(sys.executable, [sys.executable, "-m", "nfc_start", "session"])
+        return True
+
+    def _poll_shots(self) -> bool:
+        for rid in screenshot.pending():
+            if rid not in self.shots_started:
+                self.shots_started.add(rid)
+                screenshot.take(rid)
+        if len(self.shots_started) > 500:
+            self.shots_started.clear()
         return True
 
     def _show(self, setup: dict, action: str = "run", hidden: bool = False,
