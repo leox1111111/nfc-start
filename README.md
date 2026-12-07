@@ -138,13 +138,34 @@ Zakładka **Pilot**:
 
 Mysz i klawiatura działają przez wirtualne urządzenie `/dev/uinput`; `install.sh` daje do niego dostęp tylko osobie zalogowanej przy komputerze (reguła udev `uaccess`). Wymaga ponownego uruchomienia `install.sh` (agent 0.5.0) i ponownego zalogowania.
 
+### Podgląd, aplikacje i pliki komputera (zakładka Pilot)
+
+- **PODGLĄD** – ekran komputera odświeżany co 2–10 s (każda klatka to zrzut ekranu; GNOME może przy tym mignąć).
+- **APLIKACJE** – lista otwartych aplikacji z przyciskiem ZAMKNIJ oraz szybkie uruchamianie dowolnej aplikacji (bez okna z odliczaniem).
+- **PLIKI** – przeglądanie katalogu domowego komputera (tylko odczyt) i pobieranie plików do Pobrane/NFC Start.
+
 ## 8. Kafelek, widżet, historia
 
 - **Kafelek w szybkich ustawieniach**: rozwiń szybkie ustawienia → ołówek → przeciągnij **NFC Start**. Uruchamia setup wybrany w edycji setupu przyciskiem **Ustaw na kafelek** (domyślnie pierwszy).
 - **Widżet**: przytrzymaj ekran główny → Widżety → NFC Start. Przyciski pierwszych 4 setupów.
 - **Historia**: zakładka Komputer → **HISTORIA URUCHOMIEŃ** – kiedy, skąd (chip, aplikacja, kafelek, widżet) i z jakim wynikiem.
+- **Statystyki**: zakładka Komputer → **STATYSTYKI** – ile razy i jak długo (od startu do KONIEC) działał każdy setup: dziś, 7 i 30 dni.
+- **Stan komputera**: zakładka Komputer – procesor, pamięć, wolne miejsce, bateria, temperatura, czas pracy.
+
+### Ustawienia (zakładka Komputer → USTAWIENIA)
+
+- **Motyw**: Cyberpunk, Matrix, Synthwave.
+- **Kopia zapasowa**: eksport setupów do pliku JSON i import (podmienia setupy o tym samym id).
+- **Automatyczne uruchamianie**: wybrany setup po połączeniu słuchawek Bluetooth (najwyżej co 10 min) i po powrocie do domu – gdy telefon połączy się z Wi-Fi, w którym odpowiada komputer (najwyżej raz na 4 h; bez sprawdzania nazwy sieci, więc bez dostępu do lokalizacji).
+- **Powiadomienia z telefonu na komputerze**: wybrane aplikacje (np. Discord, SMS) pokazują powiadomienia na pulpicie. Wymaga zgody Androida „Dostęp do powiadomień”.
+
+### Kilka stron w jednym kroku
+
+W kroku z przeglądarką wpisz kilka adresów, każdy w nowej linii – otworzą się jako karty jednego okna. Pusta nowa karta: `about:newtab`.
 
 ## 9. Zapis chipa NFC
+
+**Chip nie działa?** Zakładka Komputer → **SPRAWDŹ CHIP NFC** i przyłóż chip: aplikacja pokaże typ chipa, zawartość i co zrobić. Najczęstsza przyczyna: chip MIFARE Classic – wiele telefonów (np. Samsung serii A) go nie obsługuje; działają NTAG213/215/216. W Samsungach antena NFC jest na środku pleców.
 
 1. Otwórz setup → **Zapisz ten setup na chipie NFC**.
 2. Przyłóż chip do tyłu telefonu i przytrzymaj, aż pojawi się „Zapisano chip”.

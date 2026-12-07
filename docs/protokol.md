@@ -64,7 +64,7 @@ plus rekord AAR (Android Application Record) z nazwą pakietu `io.github.leox111
 | `steps[].kind` | typ kroku: `app` (domyślny, gdy pola brak) albo akcja: `open_folder`, `open_file`, `volume`, `mute`, `unmute`, `brightness`, `wallpaper`, `theme`, `audio_output`, `music`, `lock`, `suspend`, `poweroff`, `reboot` |
 | `steps[].app_id` | dla `app`: id pliku `.desktop` (np. `firefox_firefox.desktop`); dla akcji puste |
 | `steps[].app_name` | nazwa do wyświetlenia |
-| `steps[].arg` | `app`: opcjonalny adres lub plik (tylko gdy `Exec` ma `%u/%U/%f/%F`, nigdy przez powłokę); `volume`/`brightness`: 0–100; `theme`: `dark`/`light`; foldery, pliki, tapeta: ścieżka (`~` dozwolone); `audio_output`: nazwa lub opis wyjścia; `music`: nazwa playlisty Leox Player |
+| `steps[].arg` | `app`: opcjonalny adres lub plik, kilka – każdy w nowej linii (maks. 20) (tylko gdy `Exec` ma `%u/%U/%f/%F`, nigdy przez powłokę); `volume`/`brightness`: 0–100; `theme`: `dark`/`light`; foldery, pliki, tapeta: ścieżka (`~` dozwolone); `audio_output`: nazwa lub opis wyjścia; `music`: nazwa playlisty Leox Player |
 | `steps[].shuffle` | tylko `music`: losowa kolejność |
 | `locked` | gdy ekran jest zablokowany: `wait` (domyślnie, czeka na odblokowanie), `run` (w tle, bez odblokowania), `unlock` (odblokuj na czas setupu, potem zablokuj) |
 | `steps[].delay` | opóźnienie przed tym krokiem, 0–600 s |
@@ -128,6 +128,28 @@ Pliki czekające na telefon (`nfc-start send`). Lista: `{"files":[{"id":"…","n
 ### `GET /history?limit=100`
 
 `{"history":[{"id":"…","time":…,"setup":"Praca","action":"run","source":"nfc","state":"done","errors":0}]}`. `state`: `received` (w kolejce), `done`, `errors`, `cancelled`.
+
+### `GET /system`
+
+Stan komputera: `cpu_percent`, `memory` {total, used}, `disk` / `home_disk` {total, used, free}, `battery` {percent, status} albo null, `temperature` (°C), `uptime` (s), `load`.
+
+### `GET /fs?path=<względna>&hidden=0|1`, `GET /fs/download?path=…`
+
+Przeglądanie katalogu domowego (tylko odczyt). Ścieżka względem `~`; wyjście poza katalog domowy (także przez dowiązania) – 403. Lista: `{"path":"Dokumenty","entries":[{"name":"plan.pdf","dir":false,"size":123,"mtime":…}]}`.
+
+### `GET /apps/running`, `POST /apps/<id>/close`, `POST /launch/<id>`
+
+Otwarte aplikacje z menu (`{"apps":[{"id","name","icon","accepts_arg","processes"}]}`), zamknięcie aplikacji (SIGTERM) i szybkie uruchomienie (treść opcjonalna `{"arg":"youtube.com"}`) – bez okna z odliczaniem.
+
+### `POST /notify`
+
+`{"app":"Discord","title":"Ola","text":"hej"}` – powiadomienie z telefonu na pulpicie komputera.
+
+### `GET /stats?days=7`
+
+`{"days":7,"setups":[{"setup":"Gry","runs":3,"stops":2,"minutes":95}]}` – czas liczony od startu do Koniec pracy.
+
+`GET /screenshot?width=1280` zwraca pomniejszony JPEG (podgląd na żywo; wymaga `python3-pil`).
 
 ### `GET /audio-outputs`
 
