@@ -42,6 +42,14 @@ if command -v ufw >/dev/null && sudo ufw status | grep -q "Status: active"; then
   done
 fi
 
+echo "==> Usuwam pomocnika pakietów i regułę uinput"
+sudo systemctl disable --now nfc-start-deps.path nfc-start-deps.timer 2>/dev/null || true
+sudo rm -f /etc/systemd/system/nfc-start-deps.service /etc/systemd/system/nfc-start-deps.path \
+  /etc/systemd/system/nfc-start-deps.timer /usr/local/sbin/nfc-start-deps \
+  /etc/udev/rules.d/70-nfc-start-uinput.rules /etc/modules-load.d/nfc-start-uinput.conf
+sudo systemctl daemon-reload || true
+rm -f "$HOME/.local/share/nautilus/scripts/Wyślij na telefon (NFC Start)"
+
 echo "==> Wyłączam linger"
 sudo loginctl disable-linger "$USER" || true
 

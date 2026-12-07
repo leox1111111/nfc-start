@@ -1,0 +1,19 @@
+# Pakiety apt potrzebne agentowi NFC Start – jedna nazwa w linii.
+# Czyta je install.sh oraz pomocnik nfc-start-deps (root), który po
+# automatycznej aktualizacji doinstalowuje brakujące pakiety.
+python3
+python3-gi
+python3-gi-cairo
+gir1.2-gtk-4.0
+python3-aiohttp
+python3-qrcode
+python3-evdev
+python3-pil
+wmctrl
+libglib2.0-bin
+git
+pulseaudio-utils
+brightnessctl
+libnotify-bin
+playerctl
+xdg-user-dirs

@@ -48,10 +48,20 @@ Odinstalowanie: `./uninstall.sh` (z `--keep-config` zostawia token i setupy).
 
 ### Aktualizacje
 
-- **Agent** (od 0.2.0) aktualizuje się sam: `nfc-start update` uruchamiany przez timer systemd pobiera najnowszy kod z GitHuba, restartuje usługę, a okno sesji przeładowuje się samo. Ręcznie: `nfc-start update`. Jeśli nowa wersja potrzebuje pakietu apt, pojawi się powiadomienie z gotową komendą.
-- **Wersja 0.1.0 nie ma aktualizatora** – raz zainstaluj agenta ponownie (komenda z punktu 1), dalej działa automatycznie.
-- **Setupy** zostają bez zmian: nowe wersje czytają stary format (krok bez typu to aplikacja).
-- **Aplikacja na telefonie** sprawdza Releases na GitHubie i pokazuje baner „AKTUALIZACJA” z przyciskiem POBIERZ. Od 0.2.0 każdy build ma ten sam podpis, więc instaluje się na starą wersję bez utraty danych.
+**Agent aktualizuje się sam**, bez Twojego udziału:
+
+- co godzinę (i 2 minuty po starcie komputera) sprawdza GitHuba; ręcznie: `nfc-start update`,
+- przed podmianą sprawdza, czy nowa wersja się uruchamia; jeśli po aktualizacji usługa nie wstanie – **sam wraca do poprzedniej wersji**,
+- odświeża usługi, autostart, menu plików i dopisuje `~/.local/bin` do PATH w zsh,
+- nowe pakiety systemowe doinstalowuje pomocnik `nfc-start-deps` (root). Nie uruchamia on kodu z GitHuba – czyta tylko listę nazw pakietów z `agent/packages.txt` i instaluje je z repozytoriów Ubuntu,
+- po aktualizacji pokazuje powiadomienie z numerem wersji,
+- okno setupu przeładowuje się samo, setupy i token zostają bez zmian.
+
+Stan: `nfc-start status` (wersja, commit, ostatnie sprawdzenie). Log: `~/.local/state/nfc-start/agent.log`.
+
+Wersje 0.1.0 nie mają aktualizatora – zainstaluj raz ponownie (komenda z punktu 1). Instalacje od 0.2.0 przejdą na nowy mechanizm same; pomocnik pakietów pojawi się dopiero po jednorazowym `install.sh`.
+
+**Aplikacja na telefonie** sprawdza Releases na GitHubie i pokazuje baner „AKTUALIZACJA” z przyciskiem POBIERZ. Każdy build ma ten sam podpis, więc instaluje się na starą wersję bez utraty danych.
 
 ## 2. Instalacja aplikacji na telefonie
 

@@ -106,17 +106,37 @@ def cmd_send(args) -> int:
     return 0
 
 
+def cmd_setup_user(_args) -> int:
+    from .installer import setup_user
+
+    changed = setup_user()
+    print("Zaktualizowano: " + ", ".join(changed) if changed else "Pliki konta aktualne.")
+    return 0
+
+
 def cmd_update(args) -> int:
     from .updater import update
 
     return update(force=args.force)
 
 
+def _last_check() -> str:
+    import datetime as dt
+
+    from .updater import CHECK_FILE
+
+    try:
+        return dt.datetime.fromtimestamp(float(CHECK_FILE.read_text())).strftime("%Y-%m-%d %H:%M")
+    except (OSError, ValueError):
+        return "nigdy"
+
+
 def cmd_status(_args) -> int:
     cfg = Config.load()
     print(json.dumps({
         "version": __version__,
-        "commit": installed_commit(),
+        "commit": installed_commit()[:7],
+        "last_update_check": _last_check(),
         "port": cfg.port,
         "paired": bool(cfg.token),
         "graphical_sessions": session.graphical_sessions(),
@@ -168,6 +188,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("update", help="pobierz najnowszą wersję agenta z GitHuba")
     p.add_argument("--force", action="store_true")
     p.set_defaults(func=cmd_update)
+
+    sub.add_parser("setup-user", help="odśwież usługi, autostart i menu (po aktualizacji)").set_defaults(
+        func=cmd_setup_user)
 
     sub.add_parser("status", help="stan agenta").set_defaults(func=cmd_status)
     sub.add_parser("apps", help="lista aplikacji").set_defaults(func=cmd_apps)
