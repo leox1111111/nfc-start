@@ -169,6 +169,13 @@ Mysz i klawiatura działają przez wirtualne urządzenie `/dev/uinput`; `install
 - **Automatyczne uruchamianie**: wybrany setup po połączeniu słuchawek Bluetooth (najwyżej co 10 min) i po powrocie do domu – gdy telefon połączy się z Wi-Fi, w którym odpowiada komputer (najwyżej raz na 4 h; bez sprawdzania nazwy sieci, więc bez dostępu do lokalizacji).
 - **Powiadomienia z telefonu na komputerze**: wybrane aplikacje (np. Discord, SMS) pokazują powiadomienia na pulpicie. Wymaga zgody Androida „Dostęp do powiadomień”.
 
+### Okna: jedna aplikacja na wierzchu, reszta zminimalizowana
+
+- **W setupie**: „Na wierzchu po uruchomieniu” – wybierz aplikację z kroków. Po starcie setupu ona zostaje na ekranie, wszystkie inne okna się minimalizują (agent próbuje przez ~15 s, bo np. Firefox otwiera okno z opóźnieniem).
+- **W Pilocie**: **OKNA NA PULPICIE** – lista okien z przyciskami TYLKO TO (pokaż, resztę zminimalizuj), POKAŻ i MINIMALIZUJ.
+
+Na Waylandzie (domyślnym w Ubuntu) GNOME nie pozwala programom ruszać cudzych okien, dlatego agent instaluje małe rozszerzenie GNOME Shell **„NFC Start – okna”** (GNOME 42–50; instaluje się samo razem z aktualizacją). **Po pierwszej instalacji wyloguj się i zaloguj ponownie** – GNOME wczytuje nowe rozszerzenia przy logowaniu. Na X11 działa przez `wmctrl` i `xdotool`. Inne środowiska (np. niri, KDE) nie są obsługiwane.
+
 ### Kilka stron w jednym kroku
 
 W kroku z przeglądarką wpisz kilka adresów, każdy w nowej linii – otworzą się jako karty jednego okna. Pusta nowa karta: `about:newtab`.

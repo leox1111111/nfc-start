@@ -66,6 +66,7 @@ plus rekord AAR (Android Application Record) z nazwą pakietu `io.github.leox111
 | `steps[].app_name` | nazwa do wyświetlenia |
 | `steps[].arg` | `app`: opcjonalny adres lub plik, kilka – każdy w nowej linii (maks. 20) (tylko gdy `Exec` ma `%u/%U/%f/%F`, nigdy przez powłokę); `volume`/`brightness`: 0–100; `theme`: `dark`/`light`; foldery, pliki, tapeta: ścieżka (`~` dozwolone); `audio_output`: nazwa lub opis wyjścia; `music`: nazwa playlisty Leox Player |
 | `steps[].shuffle` | tylko `music`: losowa kolejność |
+| `focus` | id pliku `.desktop` aplikacji z kroków, która po uruchomieniu zostaje na wierzchu; pozostałe okna są minimalizowane (puste = bez zmian) |
 | `locked` | gdy ekran jest zablokowany: `wait` (domyślnie, czeka na odblokowanie), `run` (w tle, bez odblokowania), `unlock` (odblokuj na czas setupu, potem zablokuj) |
 | `steps[].delay` | opóźnienie przed tym krokiem, 0–600 s |
 
@@ -150,6 +151,16 @@ Otwarte aplikacje z menu (`{"apps":[{"id","name","icon","accepts_arg","processes
 `{"days":7,"setups":[{"setup":"Gry","runs":3,"stops":2,"minutes":95}]}` – czas liczony od startu do Koniec pracy.
 
 `GET /screenshot?width=1280` zwraca pomniejszony JPEG (podgląd na żywo; wymaga `python3-pil`).
+
+### `GET /windows`, `POST /windows/<id>/only|focus|minimize`
+
+Okna na pulpicie (GNOME: rozszerzenie „NFC Start – okna”, X11: wmctrl):
+
+```json
+{"windows":[{"id":2147483,"title":"YouTube","wm_class":"firefox","app_id":"firefox_firefox.desktop","minimized":false,"focused":true}]}
+```
+
+`only` – pokaż okno, wszystkie inne zminimalizuj; `focus` – pokaż; `minimize` – zminimalizuj. 409 z podpowiedzią, gdy rozszerzenie nie jest wczytane (trzeba się przelogować).
 
 ### `GET /audio-outputs`
 

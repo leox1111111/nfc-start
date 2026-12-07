@@ -1,6 +1,6 @@
 [project]
 name = "nfc-start-agent"
-version = "0.6.1"
+version = "0.7.0"
 description = "Agent NFC Start dla Ubuntu"
 requires-python = ">=3.10"
 dependencies = ["aiohttp>=3.8", "qrcode>=7"]
