@@ -843,10 +843,15 @@ def find_account(user: str, home: Path | None = None, skel: Path | None = None,
             same = False
         if not same:
             found["terminal"].append(str(f))
-    for sub in (".config/autostart", ".config/systemd/user"):
-        d = home / sub
-        if d.is_dir():
-            found["konto"] += sorted(str(p) for p in d.rglob("*") if p.is_file() or p.is_symlink())
+    auto = home / ".config/autostart"
+    if auto.is_dir():
+        found["konto"] += sorted(str(p) for p in auto.iterdir()
+                                 if (p.is_file() or p.is_symlink()) and not _normal_autostart(p))
+    units = home / ".config/systemd/user"
+    if units.is_dir():
+        # snap.* tworzy sam system (snapd) – to nie są stare skrypty
+        found["konto"] += sorted(str(p) for p in units.rglob("*")
+                                 if (p.is_file() or p.is_symlink()) and not p.name.startswith("snap."))
     names_in_system = set()
     for b in system_bin if system_bin is not None else SYSTEM_BIN:
         if Path(b).is_dir():
@@ -860,6 +865,19 @@ def find_account(user: str, home: Path | None = None, skel: Path | None = None,
         found["konto"] += sorted(str(p) for p in local_bin.iterdir()
                                  if (p.is_file() or p.is_symlink()) and p.name in names_in_system)
     return found
+
+
+def _normal_autostart(p: Path) -> bool:
+    """Autostart zwykłego programu zainstalowanego w systemie (np. Remmina), a nie skryptu."""
+    try:
+        text = p.read_text(errors="replace")
+    except OSError:
+        return False
+    exe = next((ln.split("=", 1)[1].split() for ln in text.splitlines() if ln.startswith("Exec=")), [])
+    if not exe or Path(exe[0]).name in ("sh", "bash", "zsh", "dash", "python3", "python", "env"):
+        return False
+    real = shutil.which(exe[0])
+    return bool(real) and os.path.realpath(real).startswith(("/usr/", "/snap/", "/opt/"))
 
 
 def _unlock(path: str) -> None:
@@ -915,7 +933,12 @@ def find_old(user: str) -> dict[str, list[str]]:
                 current = line[8:]
             elif current and line.startswith(f"user:{user}:"):
                 found["acl"].append(current)
-    found["acl"] = sorted(set(found["acl"]))
+    # blokady ustawione przez sam tryb dziecka nie są „starymi” regułami
+    try:
+        own = {q for name in load_config().apps for q in app_paths(name)}
+    except (OSError, configparser.Error, ValueError, KeyError):
+        own = set()
+    found["acl"] = sorted(set(found["acl"]) - own)
     try:
         acct = find_account(user)
     except KeyError:

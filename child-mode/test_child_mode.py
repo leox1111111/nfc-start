@@ -211,6 +211,8 @@ def test_find_and_clean_account(tmp_path, monkeypatch):
     (home / ".bash_aliases").write_text("alias sudo=false\n")                          # brak w skel
     (home / ".config/autostart/blokada.desktop").write_text("[Desktop Entry]\nExec=blok.sh\n")
     (home / ".config/systemd/user/blok.service").write_text("[Service]\n")
+    (home / ".config/systemd/user/snap.firmware-updater.timer").write_text("")          # systemowy – zostaje
+    (home / ".config/autostart/remmina-applet.desktop").write_text("[Desktop Entry]\nExec=ls\n")  # zwykły program
     (home / ".config/systemd/user/default.target.wants/blok.service").symlink_to(home / ".config/systemd/user/blok.service")
     (home / "bin/firefox").write_text("#!/bin/sh\necho nie\n")
     (sysbin / "sudo").write_text("")
@@ -222,6 +224,7 @@ def test_find_and_clean_account(tmp_path, monkeypatch):
     assert str(home / ".local/bin/yt-dlp") not in found["konto"]
     assert str(home / "bin/firefox") in found["konto"]
     assert str(home / ".config/autostart/blokada.desktop") in found["konto"]
+    assert not any("snap." in f or "remmina" in f for f in found["konto"])
 
     # sprzątanie: tylko konto (bez skanowania systemu)
     monkeypatch.setattr(cm, "SKEL", skel)
