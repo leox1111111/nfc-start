@@ -72,7 +72,7 @@ if ! apt-get install -y -q acl dnsmasq-base iptables libnotify-bin python3 qrenc
 fi
 
 if [[ -f "$LIB/child_mode.py" ]]; then
-  OLD="$(grep -m1 '^VERSION = ' "$LIB/child_mode.py" | cut -d'"' -f2)"
+  OLD="$(grep -m1 '^VERSION = ' "$LIB/child_mode.py" | cut -d'"' -f2 || true)"
   echo "==> Aktualizuję poprzednią wersję (${OLD:-1.0}) – ustawienia zostają"
 fi
 
