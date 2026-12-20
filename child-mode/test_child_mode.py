@@ -1,3 +1,4 @@
+import os
 import datetime as dt
 import pytest
 import child_mode as cm
@@ -194,3 +195,47 @@ def test_http_server(env, monkeypatch):
     for _ in range(10):
         req("GET", "/status", token="zly")
     assert req("GET", "/status")[0] == 429   # po 10 złych tokenach blokada IP
+
+
+def test_find_and_clean_account(tmp_path, monkeypatch):
+    home = tmp_path / "home" / "stef"
+    skel = tmp_path / "skel"
+    sysbin = tmp_path / "usrbin"
+    for d in (home / ".config/autostart", home / ".config/systemd/user/default.target.wants",
+              home / "bin", home / ".local/bin", skel, sysbin):
+        d.mkdir(parents=True)
+    (skel / ".bashrc").write_text("# domyslny\n")
+    (skel / ".profile").write_text("# profil\n")
+    (home / ".bashrc").write_text("# domyslny\nalias ls='echo zablokowane'\nexit\n")   # zmieniony
+    (home / ".profile").write_text("# profil\n")                                       # taki sam
+    (home / ".bash_aliases").write_text("alias sudo=false\n")                          # brak w skel
+    (home / ".config/autostart/blokada.desktop").write_text("[Desktop Entry]\nExec=blok.sh\n")
+    (home / ".config/systemd/user/blok.service").write_text("[Service]\n")
+    (home / ".config/systemd/user/default.target.wants/blok.service").symlink_to(home / ".config/systemd/user/blok.service")
+    (home / "bin/firefox").write_text("#!/bin/sh\necho nie\n")
+    (sysbin / "sudo").write_text("")
+    (home / ".local/bin/sudo").write_text("#!/bin/sh\nexit 1\n")                       # podszywa się
+    (home / ".local/bin/yt-dlp").write_text("#!/usr/bin/python3\n")                    # zwykły program – zostaje
+    found = cm.find_account("stef", home, skel, [str(sysbin)])
+    assert sorted(found["terminal"]) == sorted([str(home / ".bashrc"), str(home / ".bash_aliases")])
+    assert str(home / ".local/bin/sudo") in found["konto"]
+    assert str(home / ".local/bin/yt-dlp") not in found["konto"]
+    assert str(home / "bin/firefox") in found["konto"]
+    assert str(home / ".config/autostart/blokada.desktop") in found["konto"]
+
+    # sprzątanie: tylko konto (bez skanowania systemu)
+    monkeypatch.setattr(cm, "SKEL", skel)
+    monkeypatch.setattr(cm, "find_old", lambda user: {"pliki": [], "linie": [], "acl": [], "crontab": [], **found})
+    monkeypatch.setattr(cm.pwd, "getpwnam", lambda u: type("P", (), {"pw_dir": str(home), "pw_uid": os.getuid(),
+                                                                       "pw_gid": os.getgid()})())
+    monkeypatch.setattr(cm, "_run", lambda cmd, timeout=10: type("R", (), {"returncode": 0, "stdout": ""})())
+    backups = tmp_path / "backups"
+    real_path = cm.Path
+    monkeypatch.setattr(cm, "Path", lambda *a: real_path(str(backups)) if a == ("/var/backups",) else real_path(*a))
+    cm.cleanup("stef", assume_yes=True)
+    assert (home / ".bashrc").read_text() == "# domyslny\n"          # przywrócony domyślny
+    assert not (home / ".bash_aliases").exists()                       # brak w skel – tylko usunięty
+    assert not (home / ".local/bin/sudo").exists() and (home / ".local/bin/yt-dlp").exists()
+    assert not (home / ".config/autostart/blokada.desktop").exists()
+    restore = next(backups.glob("child-mode-stare-*/PRZYWROC.txt")).read_text()
+    assert ".bash_aliases" in restore and "blokada.desktop" in restore

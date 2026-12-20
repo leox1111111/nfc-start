@@ -819,6 +819,54 @@ SCAN_DIRS = ["/etc/cron.d", "/etc/cron.daily", "/etc/cron.hourly", "/etc/systemd
 OWN_MARK = "child-mode"
 
 
+SKEL = Path("/etc/skel")
+SHELL_FILES = [".bashrc", ".profile", ".bash_profile", ".bash_login", ".bash_aliases", ".bash_logout",
+               ".zshrc", ".zprofile", ".zshenv", ".inputrc", ".config/fish/config.fish"]
+SYSTEM_BIN = ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/games", "/snap/bin", "/usr/local/bin"]
+
+
+def find_account(user: str, home: Path | None = None, skel: Path | None = None,
+                 system_bin: list[str] | None = None) -> dict[str, list[str]]:
+    """Skrypty w samym koncie dziecka, które nie muszą wspominać jego nazwy:
+    zmienione pliki startowe terminala, autostart, usługi konta, podstawione polecenia."""
+    home = home or Path(pwd.getpwnam(user).pw_dir)
+    skel = skel or SKEL
+    found: dict[str, list[str]] = {"terminal": [], "konto": []}
+    for rel in SHELL_FILES:
+        f = home / rel
+        if not f.is_file() and not f.is_symlink():
+            continue
+        default = skel / rel
+        try:
+            same = default.is_file() and f.read_bytes() == default.read_bytes()
+        except OSError:
+            same = False
+        if not same:
+            found["terminal"].append(str(f))
+    for sub in (".config/autostart", ".config/systemd/user"):
+        d = home / sub
+        if d.is_dir():
+            found["konto"] += sorted(str(p) for p in d.rglob("*") if p.is_file() or p.is_symlink())
+    names_in_system = set()
+    for b in system_bin if system_bin is not None else SYSTEM_BIN:
+        if Path(b).is_dir():
+            names_in_system |= {p.name for p in Path(b).iterdir()}
+    bin_dir = home / "bin"
+    if bin_dir.is_dir():
+        found["konto"] += sorted(str(p) for p in bin_dir.iterdir() if p.is_file() or p.is_symlink())
+    local_bin = home / ".local/bin"
+    if local_bin.is_dir():
+        # tylko te, które podszywają się pod prawdziwe polecenia (np. sudo, ls, apt)
+        found["konto"] += sorted(str(p) for p in local_bin.iterdir()
+                                 if (p.is_file() or p.is_symlink()) and p.name in names_in_system)
+    return found
+
+
+def _unlock(path: str) -> None:
+    """Stare skrypty mogły zablokować plik przed zmianą (chattr +i)."""
+    _run(["chattr", "-i", "-a", path])
+
+
 def find_old(user: str) -> dict[str, list[str]]:
     """Znajduje wcześniejsze skrypty i reguły dotyczące konta dziecka (bez trybu dziecka)."""
     found: dict[str, list[str]] = {"pliki": [], "linie": [], "acl": [], "crontab": []}
@@ -868,6 +916,13 @@ def find_old(user: str) -> dict[str, list[str]]:
             elif current and line.startswith(f"user:{user}:"):
                 found["acl"].append(current)
     found["acl"] = sorted(set(found["acl"]))
+    try:
+        acct = find_account(user)
+    except KeyError:
+        acct = {"terminal": [], "konto": []}
+    found["terminal"] = acct["terminal"]
+    found["konto"] = [f for f in acct["konto"] if f not in found["pliki"]]
+    found["pliki"] = [f for f in found["pliki"] if f not in found["konto"] and f not in found["terminal"]]
     return found
 
 
@@ -878,9 +933,10 @@ def cleanup(user: str, assume_yes: bool = False) -> None:
         print("Nie znaleziono wcześniejszych skryptów ani reguł dla konta", user)
         return
     print(f"Znalezione wcześniejsze ustawienia dla konta {user}:")
+    labels = {"terminal": "terminal – zastąpię domyślnym", "konto": "konto"}
     for kind, items in found.items():
         for it in items:
-            print(f"  [{kind}] {it}")
+            print(f"  [{labels.get(kind, kind)}] {it}")
     if not assume_yes:
         ans = input("Przenieść je do kopii zapasowej i wyłączyć? [t/N] ").strip().lower()
         if ans not in ("t", "tak", "y"):
@@ -889,13 +945,30 @@ def cleanup(user: str, assume_yes: bool = False) -> None:
     backup = Path("/var/backups") / f"child-mode-stare-{dt.datetime.now():%Y%m%d-%H%M%S}"
     backup.mkdir(parents=True, exist_ok=True)
     restore = []
-    for f in found["pliki"]:
+    for f in found["pliki"] + found.get("konto", []):
         p = Path(f)
-        if p.suffix in (".service", ".timer"):
+        if not p.exists() and not p.is_symlink():
+            continue
+        if p.suffix in (".service", ".timer") and "/.config/systemd/user" not in f:
             _run(["systemctl", "disable", "--now", p.name])
+        _unlock(f)
         dest = backup / f.lstrip("/").replace("/", "__")
         shutil.move(f, dest)
         restore.append(f"mv '{dest}' '{f}'")
+    try:
+        pw = pwd.getpwnam(user)
+    except KeyError:
+        pw = None
+    for f in found.get("terminal", []):
+        p = Path(f)
+        _unlock(f)
+        dest = backup / f.lstrip("/").replace("/", "__")
+        shutil.move(f, dest)
+        restore.append(f"mv '{dest}' '{f}'")
+        default = SKEL / p.relative_to(Path(pw.pw_dir)) if pw else None
+        if default is not None and default.is_file():
+            shutil.copy2(default, p)
+            os.chown(p, pw.pw_uid, pw.pw_gid)
     for f in ("/etc/security/time.conf", "/etc/crontab"):
         lines_for = [x for x in found["linie"] if x.startswith(f + ":")]
         if lines_for:
@@ -919,6 +992,9 @@ def cleanup(user: str, assume_yes: bool = False) -> None:
         restore.append(f"setfacl -m u:{user}:--- '{path}'")
     if Path("/etc/systemd/system").is_dir():
         _run(["systemctl", "daemon-reload"])
+    if found.get("terminal") or found.get("konto"):
+        print(f"Konto {user}: pliki startowe terminala przywrócone do domyślnych. "
+              f"Zmiany zadziałają po ponownym zalogowaniu {user}.")
     (backup / "PRZYWROC.txt").write_text(
         "Polecenia przywracające (uruchom jako root):\n" + "\n".join(restore) + "\n"
         "Kopie linii z crontab/time.conf są w tym folderze.\n")
