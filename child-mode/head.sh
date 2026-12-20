@@ -15,6 +15,7 @@
 # Ponowne uruchomienie aktualizuje poprzednią wersję i zostawia ustawienia.
 # Ustawienia: /etc/child-mode/config.ini, po zmianie: sudo child-mode apply
 set -euo pipefail
+trap 'echo "!! Błąd w linii $LINENO (polecenie: $BASH_COMMAND). Instalacja przerwana." >&2' ERR
 
 KONTO="stef"
 USUN=0
@@ -62,8 +63,13 @@ if ! id "$KONTO" >/dev/null 2>&1; then
 fi
 
 echo "==> Pakiety"
-apt-get update -qq
-apt-get install -y -qq acl dnsmasq-base iptables libnotify-bin python3 qrencode >/dev/null
+if ! apt-get update -qq; then
+  echo "!! apt-get update nie powiódł się (internet? inna instalacja w tle?) – próbuję dalej" >&2
+fi
+if ! apt-get install -y -q acl dnsmasq-base iptables libnotify-bin python3 qrencode; then
+  echo "!! Nie udało się zainstalować pakietów. Zamknij Centrum oprogramowania / aktualizacje i spróbuj ponownie." >&2
+  exit 1
+fi
 
 if [[ -f "$LIB/child_mode.py" ]]; then
   OLD="$(grep -m1 '^VERSION = ' "$LIB/child_mode.py" | cut -d'"' -f2)"
