@@ -23,3 +23,4 @@ android/captures/
 
 # Klucz podpisu aplikacji (celowo w repo, patrz android/app/build.gradle.kts)
 !android/app/nfcstart.keystore
+child-mode/tryb-dziecka.sh
