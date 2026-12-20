@@ -201,3 +201,28 @@ class WindowsJsonTest {
         assertEquals("", old.focus)
     }
 }
+
+class ChildTest {
+    @Test
+    fun parsesChildPairing() {
+        val c = io.github.leox1111111.nfcstart.child.ChildComputer.parse(
+            "nfcstart://child?h=192.168.1.20&p=8766&t=abc_D-1&n=LapTom&u=stef")!!
+        assertEquals("192.168.1.20", c.host)
+        assertEquals("stef", c.user)
+        assertEquals("http://192.168.1.20:8766", c.baseUrl)
+        assertNull(io.github.leox1111111.nfcstart.child.ChildComputer.parse("nfcstart://pair?h=1&p=1&t=x"))
+    }
+
+    @Test
+    fun parsesChildStatusAndConfig() {
+        val st = AppJson.decodeFromString(io.github.leox1111111.nfcstart.child.ChildStatus.serializer(),
+            """{"version":"2.0","user":"stef","logged_in":true,"active":false,"used_today":45,"daily_limit":120,
+               "bonus_today":30,"remaining":105,"in_hours":true,"paused":false,"block_until":null,
+               "apps":[{"name":"steam","rule":"pn-sob 15:30-16:30","allowed_now":false,"found":true}],"week":[1,2,3,4,5,6,45]}""")
+        assertEquals(105, st.remaining)
+        assertFalse(st.apps[0].allowedNow)
+        val cfg = io.github.leox1111111.nfcstart.child.ChildConfig(dailyLimit = 90, hours = mapOf("pn-pt" to "14:00-19:00", "nd" to ""))
+        val json = AppJson.encodeToString(io.github.leox1111111.nfcstart.child.ChildConfig.serializer(), cfg)
+        assertTrue(json.contains("\"daily_limit\":90") && json.contains("\"nd\":\"\""))
+    }
+}

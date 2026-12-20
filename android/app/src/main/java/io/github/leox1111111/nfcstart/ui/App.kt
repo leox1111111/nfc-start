@@ -3,6 +3,7 @@ package io.github.leox1111111.nfcstart.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -27,6 +28,7 @@ import io.github.leox1111111.nfcstart.MainViewModel
 private const val TAB_SETUPS = "setups"
 private const val TAB_COMPUTER = "computer"
 private const val TAB_PILOT = "pilot"
+private const val TAB_CHILD = "child"
 private const val NEW_SETUP = "__new__"
 
 @Composable
@@ -72,6 +74,12 @@ fun NfcStartApp(vm: MainViewModel) {
                     label = { Text("Pilot") },
                 )
                 NavigationBarItem(
+                    selected = tab == TAB_CHILD,
+                    onClick = { tab = TAB_CHILD },
+                    icon = { Icon(Icons.Filled.Face, contentDescription = null) },
+                    label = { Text("Dziecko") },
+                )
+                NavigationBarItem(
                     selected = tab == TAB_COMPUTER,
                     onClick = { tab = TAB_COMPUTER },
                     icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
@@ -84,6 +92,7 @@ fun NfcStartApp(vm: MainViewModel) {
         when (tab) {
             TAB_COMPUTER -> ComputerScreen(vm, modifier)
             TAB_PILOT -> PilotScreen(vm, modifier)
+            TAB_CHILD -> ChildScreen(vm, modifier)
             else -> SetupsScreen(
                 vm = vm,
                 modifier = modifier,

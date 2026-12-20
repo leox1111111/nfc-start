@@ -47,6 +47,11 @@ class Repository(context: Context) {
         val TRIGGER_HOME = stringPreferencesKey("trigger_home")
         val LAST_HOME = longPreferencesKey("last_home_run")
         val LAST_BT = longPreferencesKey("last_bt_run")
+        val CHILD_HOST = stringPreferencesKey("child_host")
+        val CHILD_PORT = intPreferencesKey("child_port")
+        val CHILD_TOKEN = stringPreferencesKey("child_token")
+        val CHILD_NAME = stringPreferencesKey("child_name")
+        val CHILD_USER = stringPreferencesKey("child_user")
     }
 
     private val listSerializer = ListSerializer(Setup.serializer())
@@ -87,6 +92,26 @@ class Repository(context: Context) {
     }
 
     val quickSetupId: Flow<String?> = store.data.map { it[Keys.QUICK] }
+
+    /** Laptop z trybem dziecka (osobny od komputera z agentem NFC Start). */
+    val child: Flow<io.github.leox1111111.nfcstart.child.ChildComputer> = store.data.map {
+        io.github.leox1111111.nfcstart.child.ChildComputer(
+            it[Keys.CHILD_HOST].orEmpty(), it[Keys.CHILD_PORT] ?: 8766, it[Keys.CHILD_TOKEN].orEmpty(),
+            it[Keys.CHILD_NAME].orEmpty(), it[Keys.CHILD_USER].orEmpty(),
+        )
+    }
+
+    suspend fun saveChild(c: io.github.leox1111111.nfcstart.child.ChildComputer?) = store.edit {
+        if (c == null) {
+            listOf(Keys.CHILD_HOST, Keys.CHILD_TOKEN, Keys.CHILD_NAME, Keys.CHILD_USER).forEach { k -> it.remove(k) }
+        } else {
+            it[Keys.CHILD_HOST] = c.host
+            it[Keys.CHILD_PORT] = c.port
+            it[Keys.CHILD_TOKEN] = c.token
+            it[Keys.CHILD_NAME] = c.name
+            it[Keys.CHILD_USER] = c.user
+        }
+    }
 
     val theme: Flow<String?> = store.data.map { it[Keys.THEME] }
     suspend fun setTheme(id: String) = store.edit { it[Keys.THEME] = id }

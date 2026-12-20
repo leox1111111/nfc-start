@@ -180,6 +180,18 @@ Na Waylandzie (domyślnym w Ubuntu) GNOME nie pozwala programom ruszać cudzych 
 
 W kroku z przeglądarką wpisz kilka adresów, każdy w nowej linii – otworzą się jako karty jednego okna. Pusta nowa karta: `about:newtab`.
 
+## Zakładka Dziecko (tryb dziecka na innym komputerze)
+
+Sterowanie [trybem dziecka](child-mode/README.md) z telefonu: na laptopie dziecka uruchom `sudo bash tryb-dziecka.sh` (pokaże kod QR na końcu; ponownie: `sudo child-mode pair`), w aplikacji **Dziecko → POŁĄCZ**. Potem z telefonu:
+
+- stan: ile dziś, ile zostało, czy siedzi przy komputerze, ostatnie 7 dni, które aplikacje są teraz zablokowane,
+- dodatkowy czas dziś (+15/+30/+60, −15),
+- **zablokuj do godziny** (albo na 30 min / 1 h / 2 h) – wylogowanie w ciągu minuty, logowanie niemożliwe do tej godziny; **odblokuj**,
+- wyloguj teraz, wstrzymaj / włącz cały tryb dziecka,
+- ustawienia: limit dzienny, godziny korzystania (pn–pt, sob, nd), aplikacje (zawsze / zablokowana / w godzinach), filtr rodzinny i lista stron.
+
+Połączenie tylko w sieci lokalnej, z tokenem; token jest dostępny tylko dla administratora laptopa (plik root 600), więc konto dziecka nie może się podłączyć ani zmienić ustawień.
+
 ## 9. Zapis chipa NFC
 
 **Chip nie działa?** Zakładka Komputer → **SPRAWDŹ CHIP NFC** i przyłóż chip: aplikacja pokaże typ chipa, zawartość i co zrobić. Najczęstsza przyczyna: chip MIFARE Classic – wiele telefonów (np. Samsung serii A) go nie obsługuje; działają NTAG213/215/216. W Samsungach antena NFC jest na środku pleców.
