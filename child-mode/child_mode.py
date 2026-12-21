@@ -1055,6 +1055,10 @@ def main(argv: list[str]) -> int:
             for p in app_paths(name):
                 set_acl(p, cfg.user, deny=False)
         net(False, cfg)
+    elif cmd in ("pause", "resume"):
+        set_paused(cmd == "pause")
+        tick()
+        print("Blokady wyłączone (pauza)." if cmd == "pause" else "Blokady znowu działają.")
     elif cmd == "serve":
         serve()
     elif cmd == "pair":
@@ -1066,7 +1070,7 @@ def main(argv: list[str]) -> int:
         load_config()
         print("Konfiguracja poprawna.")
     else:
-        print("Polecenia: status | apply | pair | cleanup | check   (sudo child-mode ...)")
+        print("Polecenia: status | pause | resume | apply | pair | cleanup | check   (sudo child-mode ...)")
         return 1
     return 0
 
